@@ -1,4 +1,6 @@
 package io.github.bahtoureoumartoure.ebank.domain;
 
-public class AccountType {
+public enum AccountType {
+    CURRENT_ACCOUNT,
+    SAVING_ACCOUNT
 }

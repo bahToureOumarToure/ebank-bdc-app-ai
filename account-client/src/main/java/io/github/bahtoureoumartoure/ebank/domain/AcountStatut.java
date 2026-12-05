@@ -1,4 +1,6 @@
 package io.github.bahtoureoumartoure.ebank.domain;
 
-public class AcountStatut {
+
+public enum AcountStatut {
+    CREATED, ACTIVATED,BLOCKED
 }

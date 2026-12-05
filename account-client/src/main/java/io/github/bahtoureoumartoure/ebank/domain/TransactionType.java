@@ -1,4 +1,5 @@
 package io.github.bahtoureoumartoure.ebank.domain;
 
-public class TrasctionType {
+public enum TransactionType {
+    CREDIT, DEBIT
 }
