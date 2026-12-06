@@ -7,6 +7,7 @@
         <option value="$PROJECT_DIR$/pom.xml" />
         <option value="$PROJECT_DIR$/acount-client/pom.xml" />
         <option value="$PROJECT_DIR$/account-client/ebank-ai-agent/pom.xml" />
+        <option value="$PROJECT_DIR$/ebank-ai-agent/pom.xml" />
       </list>
     </option>
     <option name="ignoredFiles">
