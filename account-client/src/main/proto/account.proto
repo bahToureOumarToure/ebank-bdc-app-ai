@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package ebank.account.v1;
+
+option java_multiple_files = true;
+option java_package = "io.github.bahtoureoumartoure.ebank.grpc.proto";
+option java_outer_classname = "AccountProto";
+
+service AccountService {
+  rpc GetAccount(GetAccountRequest) returns (AccountResponse);
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+  rpc Credit(AccountOperationRequest) returns (AccountTransactionResponse);
+  rpc Debit(AccountOperationRequest) returns (AccountTransactionResponse);
+}
+
+message GetAccountRequest {
+  string id = 1;
+}
+
+message ListAccountsRequest {}
+
+message ListAccountsResponse {
+  repeated AccountResponse accounts = 1;
+}
+
+message AccountOperationRequest {
+  string account_id = 1;
+  string amount = 2;
+}
+
+message AccountResponse {
+  string id = 1;
+  string created_at = 2;
+  string balance = 3;
+  string type = 4;
+  string status = 5;
+  string currency = 6;
+  int64 customer_id = 7;
+  CustomerResponse customer = 8;
+}
+
+message CustomerResponse {
+  int64 id = 1;
+  string name = 2;
+  string email = 3;
+}
+
+message AccountTransactionResponse {
+  int64 id = 1;
+  string transaction_date = 2;
+  string amount = 3;
+  string type = 4;
+  string account_id = 5;
+  int64 customer_id = 6;
+}
