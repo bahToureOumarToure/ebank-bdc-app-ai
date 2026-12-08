@@ -15,7 +15,7 @@ import java.util.List;
 
 @Component
 public class EBanckMcpController {
-    private EBankService ebankService;
+    private final EBankService ebankService;
 
     public EBanckMcpController(EBankService ebankService) {
         this.ebankService = ebankService;
