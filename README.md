@@ -39,3 +39,9 @@ Voir [docs/architecture.md](docs/architecture.md).
 ## Lancer le projet
 
 _À compléter à l'étape 1._
+
+## JDK requis
+
+Installer un JDK 21 et configurer `JAVA_HOME` pour pointer sur son dossier d'installation avant d'exécuter Maven.
+Vérifier avec `java -version` et `mvn -version` ; depuis un module, les wrappers sont disponibles avec
+`.\mvnw.cmd -version` (Windows) ou `./mvnw -version` (macOS/Linux). Les commandes doivent annoncer Java 21.

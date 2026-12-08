@@ -3,6 +3,14 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 .kotlin
+.idea/
+out/
+.env
+*.local.yml
+application-local.properties
+*.mv.db
+*.trace.db
+Thumbs.db
 
 ### IntelliJ IDEA ###
 .idea/modules.xml
