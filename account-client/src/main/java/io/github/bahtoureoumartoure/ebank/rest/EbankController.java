@@ -1,5 +1,8 @@
 package io.github.bahtoureoumartoure.ebank.rest;
 
+import io.github.bahtoureoumartoure.ebank.client.CustomerLookupService;
+import io.github.bahtoureoumartoure.ebank.domain.Account;
+import io.github.bahtoureoumartoure.ebank.dto.AccountCustomerResponse;
 import io.github.bahtoureoumartoure.ebank.dto.AccountDtoMapper;
 import io.github.bahtoureoumartoure.ebank.dto.AccountOperationRequest;
 import io.github.bahtoureoumartoure.ebank.dto.AccountResponse;
@@ -14,48 +17,63 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@RequestMapping("/api/accounts")
 public class EbankController {
   private final EBankService ebankService;
+  private final CustomerLookupService customerLookupService;
 
-  public EbankController(EBankService ebankService) {
+  public EbankController(EBankService ebankService, CustomerLookupService customerLookupService) {
     this.ebankService = ebankService;
+    this.customerLookupService = customerLookupService;
   }
 
-  @GetMapping("/accounts/{accountId}")
+  @GetMapping("/{accountId}")
   public AccountResponse getAccountById(@PathVariable String accountId) {
-    return AccountDtoMapper.toResponse(ebankService.getAccountById(accountId));
+    Account account = ebankService.getAccountById(accountId);
+    return toResponse(account, customerLookupService.findCustomerForRead(account.getCustomerId()));
   }
 
-  @GetMapping("/accounts")
+  @GetMapping
   public List<AccountResponse> getAllAccounts() {
-    return ebankService.getAllAccounts().stream().map(AccountDtoMapper::toResponse).toList();
+    return ebankService.getAllAccounts().stream().map(this::toResponse).toList();
   }
 
-  @PostMapping("/accounts")
+  @PostMapping
   public ResponseEntity<AccountResponse> saveNewAccount(
       @Valid @RequestBody CreateAccountRequest request) {
-    AccountResponse account =
-        AccountDtoMapper.toResponse(
-            ebankService.saveNewAccount(
-                request.initialBalance(),
-                request.accountType(),
-                request.currency(),
-                request.customerId()));
-    return ResponseEntity.created(URI.create("/accounts/" + account.id())).body(account);
+    AccountCustomerResponse customer = customerLookupService.requireCustomer(request.customerId());
+    Account account =
+        ebankService.saveNewAccount(
+            request.initialBalance(),
+            request.accountType(),
+            request.currency(),
+            request.customerId());
+    AccountResponse accountResponse = toResponse(account, customer);
+    return ResponseEntity.created(URI.create("/api/accounts/" + accountResponse.id()))
+        .body(accountResponse);
   }
 
-  @PostMapping("/accounts/{accountId}/credit")
+  @PostMapping("/{accountId}/credit")
   public AccountTransactionResponse credit(
       @PathVariable String accountId, @Valid @RequestBody AccountOperationRequest request) {
     return AccountDtoMapper.toResponse(ebankService.credit(accountId, request.amount()));
   }
 
-  @PostMapping("/accounts/{accountId}/debit")
+  @PostMapping("/{accountId}/debit")
   public AccountTransactionResponse debit(
       @PathVariable String accountId, @Valid @RequestBody AccountOperationRequest request) {
     return AccountDtoMapper.toResponse(ebankService.debit(accountId, request.amount()));
+  }
+
+  private AccountResponse toResponse(Account account) {
+    return toResponse(account, customerLookupService.findCustomerForRead(account.getCustomerId()));
+  }
+
+  private AccountResponse toResponse(Account account, AccountCustomerResponse customer) {
+    return AccountDtoMapper.toResponse(account, customer);
   }
 }

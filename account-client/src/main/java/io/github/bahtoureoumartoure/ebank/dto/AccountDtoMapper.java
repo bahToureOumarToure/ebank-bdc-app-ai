@@ -6,7 +6,7 @@ import io.github.bahtoureoumartoure.ebank.domain.AccountTransaction;
 public final class AccountDtoMapper {
   private AccountDtoMapper() {}
 
-  public static AccountResponse toResponse(Account account) {
+  public static AccountResponse toResponse(Account account, AccountCustomerResponse customer) {
     return new AccountResponse(
         account.getId(),
         account.getCreatedAt(),
@@ -14,7 +14,8 @@ public final class AccountDtoMapper {
         account.getType(),
         account.getStatus(),
         account.getCurrency(),
-        account.getCustomerId());
+        account.getCustomerId(),
+        customer);
   }
 
   public static AccountTransactionResponse toResponse(AccountTransaction transaction) {

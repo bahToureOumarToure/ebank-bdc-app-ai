@@ -5,9 +5,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import io.github.bahtoureoumartoure.ebank.client.CustomerLookupService;
 import io.github.bahtoureoumartoure.ebank.domain.Account;
 import io.github.bahtoureoumartoure.ebank.domain.AccountStatus;
 import io.github.bahtoureoumartoure.ebank.domain.AccountType;
+import io.github.bahtoureoumartoure.ebank.dto.AccountCustomerResponse;
 import io.github.bahtoureoumartoure.ebank.exception.AccountNotFoundException;
 import io.github.bahtoureoumartoure.ebank.service.EBankService;
 import java.math.BigDecimal;
@@ -23,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class EbankControllerTest {
   @Autowired private MockMvc mockMvc;
   @MockitoBean private EBankService ebankService;
+  @MockitoBean private CustomerLookupService customerLookupService;
 
   @Test
   void returnsAccountDtoInsteadOfJpaEntity() throws Exception {
@@ -37,15 +40,18 @@ class EbankControllerTest {
                 .currency("MAD")
                 .customerId(7L)
                 .build());
+    when(customerLookupService.findCustomerForRead(7L))
+        .thenReturn(new AccountCustomerResponse(7L, "Amina", "amina@example.com"));
 
     mockMvc
-        .perform(get("/accounts/account-1"))
+        .perform(get("/api/accounts/account-1"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value("account-1"))
         .andExpect(jsonPath("$.createdAt").value("2026-01-02T03:04:05"))
         .andExpect(jsonPath("$.balance").value(12.5))
         .andExpect(jsonPath("$.customerId").value(7))
-        .andExpect(jsonPath("$.account").doesNotExist());
+        .andExpect(jsonPath("$.customer.id").value(7))
+        .andExpect(jsonPath("$.customer.name").value("Amina"));
   }
 
   @Test
@@ -54,19 +60,19 @@ class EbankControllerTest {
         .thenThrow(new AccountNotFoundException("Account not found"));
 
     mockMvc
-        .perform(get("/accounts/missing"))
+        .perform(get("/api/accounts/missing"))
         .andExpect(status().isNotFound())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
         .andExpect(jsonPath("$.title").value("Account not found"))
         .andExpect(jsonPath("$.detail").value("Account not found"))
-        .andExpect(jsonPath("$.instance").value("/accounts/missing"));
+        .andExpect(jsonPath("$.instance").value("/api/accounts/missing"));
   }
 
   @Test
   void rejectsInvalidAccountCreationRequest() throws Exception {
     mockMvc
         .perform(
-            post("/accounts")
+            post("/api/accounts")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
@@ -81,6 +87,43 @@ class EbankControllerTest {
         .andExpect(jsonPath("$.title").value("Request validation failed"))
         .andExpect(jsonPath("$.errors.initialBalance").exists());
 
-    verifyNoInteractions(ebankService);
+    verifyNoInteractions(ebankService, customerLookupService);
+  }
+
+  @Test
+  void checksCustomerBeforeCreatingAccount() throws Exception {
+    when(customerLookupService.requireCustomer(7L))
+        .thenReturn(new AccountCustomerResponse(7L, "Amina", "amina@example.com"));
+    when(ebankService.saveNewAccount(
+            new BigDecimal("100.00"), AccountType.CURRENT_ACCOUNT, "MAD", 7L))
+        .thenReturn(
+            Account.builder()
+                .id("account-1")
+                .balance(new BigDecimal("100.00"))
+                .type(AccountType.CURRENT_ACCOUNT)
+                .status(AccountStatus.CREATED)
+                .currency("MAD")
+                .customerId(7L)
+                .build());
+
+    mockMvc
+        .perform(
+            post("/api/accounts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "initialBalance": 100.00,
+                      "accountType": "CURRENT_ACCOUNT",
+                      "currency": "MAD",
+                      "customerId": 7
+                    }
+                    """))
+        .andExpect(status().isCreated())
+        .andExpect(header().string("Location", "/api/accounts/account-1"))
+        .andExpect(jsonPath("$.customer.id").value(7))
+        .andExpect(jsonPath("$.customer.name").value("Amina"));
+
+    verify(customerLookupService).requireCustomer(7L);
   }
 }
