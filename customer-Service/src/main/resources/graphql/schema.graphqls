@@ -1,0 +1,19 @@
+type Query {
+    getAllCustomers : [Customer]
+    getCustomerById(id:ID!):Customer
+
+}
+
+type Mutation{
+    saveCustomer(customer:CustomerDTO):Customer
+}
+
+type  Customer {
+    id : ID
+    name : String
+    email: String
+}
+input CustomerDTO{
+    name :String
+    email :String
+}
