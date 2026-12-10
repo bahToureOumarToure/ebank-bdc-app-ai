@@ -22,6 +22,9 @@
         <maven.compiler.parameters>true</maven.compiler.parameters>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <spring-boot.version>4.2.0</spring-boot.version>
+        <!-- Centralise les versions Spring Cloud et Spring AI pour aligner tous les modules. -->
+        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <spring-ai.version>2.1.0</spring-ai.version>
         <maven-compiler-plugin.version>3.15.0</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
         <jacoco.version>0.8.16</jacoco.version>
@@ -90,6 +93,28 @@
                 <groupId>org.glassfish.hk2</groupId>
                 <artifactId>hk2-api</artifactId>
                 <version>4.0.3</version>
+            </dependency>
+            <!-- Importe les BOM après les overrides explicites pour garder la convergence des dépendances. -->
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -217,9 +242,7 @@
                 <version>${spotless.version}</version>
                 <configuration>
                     <java>
-                        <excludes>
-                            <exclude>src/main/java/org/example/Main.java</exclude>
-                        </excludes>
+                        <!-- Tous les modules utilisent la même configuration google-java-format. -->
                         <googleJavaFormat>
                             <version>${google-java-format.version}</version>
                         </googleJavaFormat>
