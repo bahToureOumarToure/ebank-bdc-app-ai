@@ -111,4 +111,9 @@ class GatewayRoutingAndFallbackTest {
         .expectStatus()
         .isUnauthorized();
   }
+
+  @Test
+  void rejectsNonBearerStateChangingRequestWithoutCsrfToken() {
+    webTestClient.post().uri("/api/accounts").exchange().expectStatus().isForbidden();
+  }
 }

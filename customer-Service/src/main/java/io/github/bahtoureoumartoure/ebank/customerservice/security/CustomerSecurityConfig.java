@@ -15,7 +15,6 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
@@ -36,8 +35,9 @@ public class CustomerSecurityConfig {
     boolean isDevProfile = environment.acceptsProfiles(Profiles.of("dev"));
     KeycloakJwtAuthenticationConverter jwtConverter = new KeycloakJwtAuthenticationConverter();
 
-    http.csrf(AbstractHttpConfigurer::disable)
-        .sessionManagement(
+    // La protection CSRF reste active ; OAuth2ResourceServerConfigurer exempte automatiquement
+    // les requêtes porteuses d'un jeton Bearer.
+    http.sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> {
           auth.requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
@@ -76,9 +76,10 @@ public class CustomerSecurityConfig {
                         "You do not have permission to perform this operation")));
 
     if (isDevProfile) {
-      // Autorise l'affichage de la console H2 en iframe uniquement sur la même origine en dev.
-      http.headers(
-          headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin));
+      // Exempte uniquement la console H2 en dev pour ses formulaires HTML et son iframe locale.
+      http.csrf(csrf -> csrf.ignoringRequestMatchers("/h2-console/**"))
+          .headers(
+              headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin));
     }
 
     return http.build();

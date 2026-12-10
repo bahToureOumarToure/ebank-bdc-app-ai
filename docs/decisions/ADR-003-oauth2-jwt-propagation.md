@@ -26,8 +26,13 @@ L'étape 11 sécurise l'architecture microservices (Gateway WebFlux, `account-se
    - Swagger/OpenAPI, GraphiQL et la console H2 ne sont exposés publiquement que lorsque le profil Spring `dev` est actif ; hors `dev`, ces routes exigent un JWT valide.
    - En profil `test`, `issuer-uri` est vidé et remplacé par un `jwk-set-uri` paresseux, avec `JwtDecoder` mocké et les helpers Spring Security Test (`jwt()`, `@WithMockUser`), garantissant des tests 100 % hors ligne sans Keycloak démarré.
 
+5. **Protection CSRF active avec exemption Bearer JWT** :
+   - La protection CSRF de Spring Security reste activée sur les quatre services (aucun appel à `csrf().disable()`).
+   - En WebMVC (`account-service`, `customer-service`, `ebank-ai-agent`), `OAuth2ResourceServerConfigurer` exempte automatiquement les requêtes porteuses d'un en-tête `Authorization: Bearer` via `BearerTokenRequestMatcher` ; seul `/h2-console/**` est exempté sous profil `dev`.
+   - En WebFlux (`api-gateway-service`), `GatewaySecurityConfig` combine `CsrfWebFilter.DEFAULT_CSRF_MATCHER`, la négation de `ServerBearerTokenAuthenticationConverter` et `/fallback/**` (pour les redirections POST CircuitBreaker).
+
 ## Conséquences
 
-- Toute requête non authentifiée vers `/api/**`, `/graphql`, `/mcp` ou `/chat/**` renvoie `401 Unauthorized` au format `ProblemDetail`.
+- Toute requête de lecture non authentifiée (ou d'écriture non Bearer munie d'un jeton CSRF) vers `/api/**`, `/graphql`, `/mcp` ou `/chat/**` renvoie `401 Unauthorized` au format `ProblemDetail` ; une requête modificative sans jeton `Bearer` ni jeton CSRF renvoie `403 Forbidden`.
 - Toute opération réservée à `ADMIN` appelée par un utilisateur `USER` renvoie `403 Forbidden` au format `ProblemDetail` (REST) ou `ErrorType.FORBIDDEN` (GraphQL).
 - À l'étape 11b, `Customer.userId` (`sub` du JWT) et les endpoints `/me` complèteront cette couche avec le contrôle de propriété au niveau du service.
