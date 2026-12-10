@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.github.bahtoureoumartoure.ebank.ebankaiagent.agents.AgentChatResponse;
 import io.github.bahtoureoumartoure.ebank.ebankaiagent.agents.EBankAiAgent;
+import io.github.bahtoureoumartoure.ebank.ebankaiagent.discord.DiscordIdentityLinkService;
 import io.github.bahtoureoumartoure.ebank.ebankaiagent.security.AgentSecurityConfig;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(EbankAgentRestController.class)
-@Import({AgentSecurityConfig.class, AgentExceptionHandler.class})
+@Import({AgentSecurityConfig.class, AgentExceptionHandler.class, DiscordIdentityLinkService.class})
 class EbankAgentRestControllerSecurityTest {
   @Autowired private MockMvc mockMvc;
   @MockitoBean private EBankAiAgent eBankAiAgent;
@@ -81,25 +82,61 @@ class EbankAgentRestControllerSecurityTest {
   }
 
   @Test
-  void allowsAuthenticatedUserOnChatAndConfirm() throws Exception {
-    when(eBankAiAgent.chat("Liste mes comptes", "c1"))
-        .thenReturn(new AgentChatResponse("c1", "Voici vos comptes.", null, List.of()));
-    when(eBankAiAgent.confirm("c1", "11111111-1111-1111-1111-111111111111", true))
-        .thenReturn(new AgentChatResponse("c1", "Opération confirmée.", null, List.of()));
+  void allowsAuthenticatedUserOnChatAndConfirmAndIsolatesByJwtSub() throws Exception {
+    when(eBankAiAgent.chat("Liste mes comptes", "user-1:c1"))
+        .thenReturn(new AgentChatResponse("user-1:c1", "Voici vos comptes.", null, List.of()));
+    when(eBankAiAgent.chat("Liste mes comptes", "user-1:default"))
+        .thenReturn(
+            new AgentChatResponse("user-1:default", "Session par défaut.", null, List.of()));
+    when(eBankAiAgent.chat("Liste mes comptes", "user-2:c1"))
+        .thenReturn(new AgentChatResponse("user-2:c1", "Comptes utilisateur 2.", null, List.of()));
+    when(eBankAiAgent.confirm("user-1:c1", "11111111-1111-1111-1111-111111111111", true))
+        .thenReturn(new AgentChatResponse("user-1:c1", "Opération confirmée.", null, List.of()));
 
     mockMvc
         .perform(
             get("/chat")
-                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                .with(
+                    jwt()
+                        .jwt(j -> j.subject("user-1"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER")))
                 .param("query", "Liste mes comptes")
                 .param("conversationId", "c1"))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.conversationId").value("user-1:c1"))
         .andExpect(jsonPath("$.answer").value("Voici vos comptes."));
 
     mockMvc
         .perform(
+            get("/chat")
+                .with(
+                    jwt()
+                        .jwt(j -> j.subject("user-1"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                .param("query", "Liste mes comptes"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.conversationId").value("user-1:default"));
+
+    mockMvc
+        .perform(
+            get("/chat")
+                .with(
+                    jwt()
+                        .jwt(j -> j.subject("user-2"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                .param("query", "Liste mes comptes")
+                .param("conversationId", "c1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.conversationId").value("user-2:c1"))
+        .andExpect(jsonPath("$.answer").value("Comptes utilisateur 2."));
+
+    mockMvc
+        .perform(
             post("/chat/confirm")
-                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                .with(
+                    jwt()
+                        .jwt(j -> j.subject("user-1"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER")))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
@@ -114,7 +151,7 @@ class EbankAgentRestControllerSecurityTest {
   }
 
   @Test
-  void allowsBearerHeaderPostWithoutCsrfToken() throws Exception {
+  void allowsBearerHeaderPostWithoutCsrfTokenAndGeneratesDiscordLinkCode() throws Exception {
     Jwt userJwt =
         Jwt.withTokenValue("valid-user-token")
             .header("alg", "RS256")
@@ -122,8 +159,8 @@ class EbankAgentRestControllerSecurityTest {
             .claim("realm_access", Map.of("roles", List.of("USER")))
             .build();
     when(jwtDecoder.decode("valid-user-token")).thenReturn(userJwt);
-    when(eBankAiAgent.confirm("c1", "11111111-1111-1111-1111-111111111111", true))
-        .thenReturn(new AgentChatResponse("c1", "Opération confirmée.", null, List.of()));
+    when(eBankAiAgent.confirm("user-123:c1", "11111111-1111-1111-1111-111111111111", true))
+        .thenReturn(new AgentChatResponse("user-123:c1", "Opération confirmée.", null, List.of()));
 
     mockMvc
         .perform(
@@ -140,5 +177,13 @@ class EbankAgentRestControllerSecurityTest {
                     """))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.answer").value("Opération confirmée."));
+
+    mockMvc
+        .perform(
+            post("/chat/discord-link-code")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer valid-user-token"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").isNotEmpty())
+        .andExpect(jsonPath("$.expiresAt").isNotEmpty());
   }
 }

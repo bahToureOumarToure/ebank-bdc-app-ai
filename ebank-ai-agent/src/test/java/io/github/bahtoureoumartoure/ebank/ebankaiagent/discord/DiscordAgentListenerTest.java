@@ -37,12 +37,21 @@ import org.springframework.web.server.ResponseStatusException;
 
 class DiscordAgentListenerTest {
   private EBankAiAgent agent;
+  private DiscordIdentityLinkService linkService;
   private DiscordAgentListener listener;
 
   @BeforeEach
   void setUp() {
     agent = mock(EBankAiAgent.class);
-    listener = new DiscordAgentListener(agent);
+    linkService = new DiscordIdentityLinkService();
+    linkUser("sub-42", "discord-42");
+    linkUser("sub-43", "discord-43");
+    listener = new DiscordAgentListener(agent, linkService);
+  }
+
+  private void linkUser(String keycloakSub, String discordUserId) {
+    DiscordLinkCodeResponse code = linkService.generateOneTimeCode(keycloakSub);
+    linkService.redeemCode(discordUserId, code.code());
   }
 
   @Test
@@ -57,11 +66,54 @@ class DiscordAgentListenerTest {
   }
 
   @Test
+  void rejectsUnlinkedDiscordUserAndAllowsOneTimeCodeLinking() {
+    MessageReceivedEvent unlinkedEvent = messageEvent("unlinked-99", false, "Montre mes comptes");
+    MessageCreateAction unlinkedAction = mockChannelAction(unlinkedEvent);
+
+    listener.onMessageReceived(unlinkedEvent);
+
+    ArgumentCaptor<String> refusalCaptor = ArgumentCaptor.forClass(String.class);
+    verify(unlinkedEvent.getChannel()).sendMessage(refusalCaptor.capture());
+    assertTrue(refusalCaptor.getValue().contains("!link"));
+    verify(unlinkedAction).queue();
+    verifyNoInteractions(agent);
+
+    MessageReceivedEvent invalidLink = messageEvent("unlinked-99", false, "!link WRONGCODE");
+    MessageCreateAction invalidAction = mockChannelAction(invalidLink);
+    listener.onMessageReceived(invalidLink);
+    verify(invalidLink.getChannel())
+        .sendMessage("Code de liaison invalide, déjà utilisé ou expiré.");
+    verify(invalidAction).queue();
+    verifyNoInteractions(agent);
+
+    DiscordLinkCodeResponse oneTimeCode = linkService.generateOneTimeCode("sub-99");
+    MessageReceivedEvent linkEvent =
+        messageEvent("unlinked-99", false, "!link " + oneTimeCode.code());
+    MessageCreateAction linkAction = mockChannelAction(linkEvent);
+    listener.onMessageReceived(linkEvent);
+    verify(linkEvent.getChannel())
+        .sendMessage("Votre compte Discord est désormais lié à votre profil bancaire.");
+    verify(linkAction).queue();
+
+    MessageReceivedEvent linkedChat = messageEvent("unlinked-99", false, "Liste mes comptes");
+    MessageCreateAction chatAction = mockChannelAction(linkedChat);
+    when(agent.chat("Liste mes comptes", "sub-99:discord:unlinked-99"))
+        .thenReturn(
+            new AgentChatResponse(
+                "sub-99:discord:unlinked-99", "Voici vos comptes.", null, List.of()));
+    listener.onMessageReceived(linkedChat);
+    verify(agent).chat("Liste mes comptes", "sub-99:discord:unlinked-99");
+    verify(chatAction).queue();
+  }
+
+  @Test
   void forwardsTextMessageAndSendsReadAnswerWithoutButtons() {
     MessageReceivedEvent event = messageEvent("discord-42", false, "Liste mes comptes");
     MessageCreateAction action = mockChannelAction(event);
-    when(agent.chat("Liste mes comptes", "discord-42"))
-        .thenReturn(new AgentChatResponse("discord-42", "Voici vos comptes.", null, List.of()));
+    when(agent.chat("Liste mes comptes", "sub-42:discord:discord-42"))
+        .thenReturn(
+            new AgentChatResponse(
+                "sub-42:discord:discord-42", "Voici vos comptes.", null, List.of()));
 
     listener.onMessageReceived(event);
 
@@ -74,20 +126,22 @@ class DiscordAgentListenerTest {
   void sendsConfirmationButtonsWhenConfirmationIsRequired() {
     MessageReceivedEvent event = messageEvent("discord-42", false, "Crédite A-1 de 50");
     MessageCreateAction action = mockChannelAction(event);
-    when(agent.chat("Crédite A-1 de 50", "discord-42"))
+    when(agent.chat("Crédite A-1 de 50", "sub-42:discord:discord-42"))
         .thenReturn(
             new AgentChatResponse(
-                "discord-42",
+                "sub-42:discord:discord-42",
                 "Confirmez-vous ce crédit ?",
                 "conf-123",
-                List.of(new AgentChatResponse.PendingToolCall("k1", "credit", "{\"amount\":50}"))));
+                List.of(
+                    new AgentChatResponse.PendingToolCall(
+                        "k1", "creditMyAccount", "{\"amount\":50}"))));
 
     listener.onMessageReceived(event);
 
     ArgumentCaptor<String> textCaptor = ArgumentCaptor.forClass(String.class);
     verify(event.getChannel()).sendMessage(textCaptor.capture());
     assertTrue(textCaptor.getValue().contains("Confirmez-vous ce crédit ?"));
-    assertTrue(textCaptor.getValue().contains("credit"));
+    assertTrue(textCaptor.getValue().contains("creditMyAccount"));
 
     ArgumentCaptor<MessageTopLevelComponent> rowCaptor =
         ArgumentCaptor.forClass(MessageTopLevelComponent.class);
@@ -109,12 +163,14 @@ class DiscordAgentListenerTest {
         buttonEvent("ebank-confirm:allow:discord-42:conf-123", "discord-42");
     InteractionHook hook = mockDeferredEdit(event);
     WebhookMessageEditAction<Message> editAction = mockHookEdit(hook);
-    when(agent.confirm("discord-42", "conf-123", true))
-        .thenReturn(new AgentChatResponse("discord-42", "Crédit effectué.", null, List.of()));
+    when(agent.confirm("sub-42:discord:discord-42", "conf-123", true))
+        .thenReturn(
+            new AgentChatResponse(
+                "sub-42:discord:discord-42", "Crédit effectué.", null, List.of()));
 
     listener.onButtonInteraction(event);
 
-    verify(agent).confirm("discord-42", "conf-123", true);
+    verify(agent).confirm("sub-42:discord:discord-42", "conf-123", true);
     verify(hook).editOriginal("Crédit effectué.");
     verify(editAction).setComponents(List.of());
     verify(editAction).queue();
@@ -127,12 +183,14 @@ class DiscordAgentListenerTest {
         buttonEvent("ebank-confirm:deny:discord-42:conf-123", "discord-42");
     InteractionHook hook = mockDeferredEdit(event);
     WebhookMessageEditAction<Message> editAction = mockHookEdit(hook);
-    when(agent.confirm("discord-42", "conf-123", false))
-        .thenReturn(new AgentChatResponse("discord-42", "Opération annulée.", null, List.of()));
+    when(agent.confirm("sub-42:discord:discord-42", "conf-123", false))
+        .thenReturn(
+            new AgentChatResponse(
+                "sub-42:discord:discord-42", "Opération annulée.", null, List.of()));
 
     listener.onButtonInteraction(event);
 
-    verify(agent).confirm("discord-42", "conf-123", false);
+    verify(agent).confirm("sub-42:discord:discord-42", "conf-123", false);
     verify(hook).editOriginal("Opération annulée.");
     verify(editAction).setComponents(List.of());
     verify(editAction).queue();
@@ -174,7 +232,7 @@ class DiscordAgentListenerTest {
   void handlesStatusErrorsConciselyAndTruncatesLongResponses() {
     MessageReceivedEvent conflictEvent = messageEvent("discord-42", false, "Autre message");
     MessageCreateAction conflictAction = mockChannelAction(conflictEvent);
-    when(agent.chat("Autre message", "discord-42"))
+    when(agent.chat("Autre message", "sub-42:discord:discord-42"))
         .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Internal detail stack"));
 
     listener.onMessageReceived(conflictEvent);
@@ -186,8 +244,9 @@ class DiscordAgentListenerTest {
 
     MessageReceivedEvent longEvent = messageEvent("discord-43", false, "Rapport long");
     MessageCreateAction longAction = mockChannelAction(longEvent);
-    when(agent.chat("Rapport long", "discord-43"))
-        .thenReturn(new AgentChatResponse("discord-43", "a".repeat(2500), null, List.of()));
+    when(agent.chat("Rapport long", "sub-43:discord:discord-43"))
+        .thenReturn(
+            new AgentChatResponse("sub-43:discord:discord-43", "a".repeat(2500), null, List.of()));
 
     listener.onMessageReceived(longEvent);
 
