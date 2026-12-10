@@ -2,7 +2,8 @@
 
 > À coller dans l'agent orchestrateur (Claude Code ou équivalent) ouvert à la racine du dépôt
 > `ebank-bdc-app` (GitHub `bahToureOumarToure/ebank-bdc-app-ai`).
-> Document de référence technique : `prompt-agent-ebank.md` (même dossier). **Le lire en entier d'abord.**
+> Documents de référence (même dossier), **à lire en entier d'abord** : `prompt-agent-ebank.md` (technique)
+> et `ci-cd-workflow.md` (CI/CD et qualité : à appliquer dès la phase A).
 
 ---
 
