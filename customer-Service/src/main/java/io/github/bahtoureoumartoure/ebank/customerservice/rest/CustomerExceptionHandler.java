@@ -7,12 +7,24 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class CustomerExceptionHandler {
+  @ExceptionHandler(AccessDeniedException.class)
+  public ProblemDetail handleAccessDenied(
+      AccessDeniedException exception, HttpServletRequest request) {
+    // Convertit les refus @PreAuthorize sur le contrôleur en ProblemDetail 403 cohérent.
+    return problem(
+        HttpStatus.FORBIDDEN,
+        "Access denied",
+        "You do not have permission to perform this operation",
+        request);
+  }
+
   @ExceptionHandler(CustomerNotFoundException.class)
   public ProblemDetail handleCustomerNotFound(
       CustomerNotFoundException exception, HttpServletRequest request) {

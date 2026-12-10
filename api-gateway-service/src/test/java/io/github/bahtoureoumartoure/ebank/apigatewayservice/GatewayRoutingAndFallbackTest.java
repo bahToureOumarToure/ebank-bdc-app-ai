@@ -100,4 +100,20 @@ class GatewayRoutingAndFallbackTest {
         .jsonPath("$.status")
         .isEqualTo("UP");
   }
+
+  @Test
+  void rejectsUnauthenticatedApiAndChatRequestsWith401() {
+    webTestClient.get().uri("/api/accounts").exchange().expectStatus().isUnauthorized();
+    webTestClient
+        .get()
+        .uri("/chat?query=bonjour&conversationId=c1")
+        .exchange()
+        .expectStatus()
+        .isUnauthorized();
+  }
+
+  @Test
+  void rejectsNonBearerStateChangingRequestWithoutCsrfToken() {
+    webTestClient.post().uri("/api/accounts").exchange().expectStatus().isForbidden();
+  }
 }

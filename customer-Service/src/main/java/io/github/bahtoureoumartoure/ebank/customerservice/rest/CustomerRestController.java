@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,18 +27,23 @@ public class CustomerRestController {
   }
 
   @GetMapping
+  // Autorise la consultation des clients aux rôles USER et ADMIN.
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   @Operation(summary = "List customers")
   public List<CustomerResponse> getAllCustomers() {
     return customerService.getAllCustomers().stream().map(CustomerDtoMapper::toResponse).toList();
   }
 
   @GetMapping("/{id}")
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   @Operation(summary = "Get a customer by id")
   public CustomerResponse getCustomerById(@PathVariable Long id) {
     return CustomerDtoMapper.toResponse(customerService.getCustomerById(id));
   }
 
   @PostMapping
+  // Réserve la création globale de client au rôle ADMIN avant l'onboarding /me (étape 11b).
+  @PreAuthorize("hasRole('ADMIN')")
   @Operation(summary = "Create a customer")
   public ResponseEntity<CustomerResponse> createCustomer(
       @Valid @RequestBody CreateCustomerRequest request) {

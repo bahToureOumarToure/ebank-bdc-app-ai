@@ -21,6 +21,7 @@ import io.grpc.stub.StreamObserver;
 import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.grpc.server.service.GrpcService;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 @GrpcService
 public class AccountGrpcService extends AccountServiceGrpc.AccountServiceImplBase {
@@ -34,6 +35,8 @@ public class AccountGrpcService extends AccountServiceGrpc.AccountServiceImplBas
   }
 
   @Override
+  // Autorise la lecture gRPC aux rôles USER et ADMIN.
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public void getAccount(
       GetAccountRequest request, StreamObserver<AccountResponse> responseObserver) {
     try {
@@ -46,6 +49,7 @@ public class AccountGrpcService extends AccountServiceGrpc.AccountServiceImplBas
   }
 
   @Override
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public void listAccounts(
       ListAccountsRequest request, StreamObserver<ListAccountsResponse> responseObserver) {
     List<AccountResponse> accounts =
@@ -55,6 +59,8 @@ public class AccountGrpcService extends AccountServiceGrpc.AccountServiceImplBas
   }
 
   @Override
+  // Réserve les opérations gRPC modifiant un solde au rôle ADMIN.
+  @PreAuthorize("hasRole('ADMIN')")
   public void credit(
       AccountOperationRequest request,
       StreamObserver<AccountTransactionResponse> responseObserver) {
@@ -62,6 +68,7 @@ public class AccountGrpcService extends AccountServiceGrpc.AccountServiceImplBas
   }
 
   @Override
+  @PreAuthorize("hasRole('ADMIN')")
   public void debit(
       AccountOperationRequest request,
       StreamObserver<AccountTransactionResponse> responseObserver) {

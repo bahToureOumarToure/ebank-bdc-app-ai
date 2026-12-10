@@ -7,6 +7,7 @@ import io.github.bahtoureoumartoure.ebank.customerservice.service.CustomerServic
 import java.util.List;
 import org.springframework.ai.mcp.annotation.McpArg;
 import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -21,6 +22,8 @@ public class CustomerMcpService {
       title = "List customers",
       description = "Returns all customers without changing customer data.",
       annotations = @McpTool.McpAnnotations(readOnlyHint = true))
+  // Autorise la lecture MCP des clients aux rôles USER et ADMIN.
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public List<CustomerResponse> getAllCustomers() {
     return customerService.getAllCustomers().stream().map(CustomerDtoMapper::toResponse).toList();
   }
@@ -29,12 +32,15 @@ public class CustomerMcpService {
       title = "Get customer by ID",
       description = "Returns a customer by ID without changing customer data.",
       annotations = @McpTool.McpAnnotations(readOnlyHint = true))
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public CustomerResponse getCustomerById(
       @McpArg(name = "id", description = "The customer ID to retrieve.", required = true) Long id) {
     return CustomerDtoMapper.toResponse(customerService.getCustomerById(id));
   }
 
   @McpTool(title = "Create customer", description = "Creates a customer from the supplied details.")
+  // Réserve la création de client via MCP au rôle ADMIN.
+  @PreAuthorize("hasRole('ADMIN')")
   public CustomerResponse createCustomer(
       @McpArg(name = "customer", description = "The customer's name and email.", required = true)
           CreateCustomerRequest request) {

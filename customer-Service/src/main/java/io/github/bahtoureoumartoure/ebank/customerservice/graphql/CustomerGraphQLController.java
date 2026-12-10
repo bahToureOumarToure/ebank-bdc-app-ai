@@ -15,6 +15,9 @@ import org.springframework.graphql.data.method.annotation.GraphQlExceptionHandle
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.execution.ErrorType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Controller;
 
 @Controller
@@ -26,18 +29,40 @@ public class CustomerGraphQLController {
   }
 
   @QueryMapping
+  // Autorise la lecture des clients aux rôles USER et ADMIN.
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public List<CustomerResponse> getAllCustomers() {
     return customerService.getAllCustomers().stream().map(CustomerDtoMapper::toResponse).toList();
   }
 
   @QueryMapping
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public CustomerResponse getCustomerById(@Argument Long id) {
     return CustomerDtoMapper.toResponse(customerService.getCustomerById(id));
   }
 
   @MutationMapping
+  // Réserve la création de client via GraphQL au rôle ADMIN.
+  @PreAuthorize("hasRole('ADMIN')")
   public CustomerResponse saveCustomer(@Argument("customer") @Valid CreateCustomerRequest request) {
     return CustomerDtoMapper.toResponse(customerService.createCustomer(request));
+  }
+
+  @GraphQlExceptionHandler
+  public GraphQLError handleAccessDenied(AccessDeniedException exception) {
+    // Traduit le refus @PreAuthorize en erreur GraphQL FORBIDDEN.
+    return GraphqlErrorBuilder.newError()
+        .errorType(ErrorType.FORBIDDEN)
+        .message("Access denied")
+        .build();
+  }
+
+  @GraphQlExceptionHandler
+  public GraphQLError handleAuthentication(AuthenticationException exception) {
+    return GraphqlErrorBuilder.newError()
+        .errorType(ErrorType.UNAUTHORIZED)
+        .message("Authentication required")
+        .build();
   }
 
   @GraphQlExceptionHandler

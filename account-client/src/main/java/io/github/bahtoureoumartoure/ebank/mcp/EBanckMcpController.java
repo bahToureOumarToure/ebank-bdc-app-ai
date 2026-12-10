@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.ai.mcp.annotation.McpArg;
 import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -29,6 +30,8 @@ public class EBanckMcpController {
       title = "Get account by ID",
       description = "Returns an account and its customer details without changing account data.",
       annotations = @McpTool.McpAnnotations(readOnlyHint = true))
+  // Autorise les lectures MCP aux rôles USER et ADMIN.
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public AccountResponse getAccountById(
       @McpArg(name = "accountId", description = "The account ID to retrieve.", required = true)
           String accountId) {
@@ -40,11 +43,14 @@ public class EBanckMcpController {
       title = "List accounts",
       description = "Returns all accounts with their customer details.",
       annotations = @McpTool.McpAnnotations(readOnlyHint = true))
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public List<AccountResponse> getAllAccounts() {
     return ebankService.getAllAccounts().stream().map(this::toResponse).toList();
   }
 
   @McpTool(title = "Create account", description = "Creates an account for an existing customer.")
+  // Réserve les tools MCP d'écriture au rôle ADMIN avant l'étape 11b (/me).
+  @PreAuthorize("hasRole('ADMIN')")
   public AccountResponse saveNewAccount(
       @McpArg(
               name = "initialBalance",
@@ -66,6 +72,7 @@ public class EBanckMcpController {
   @McpTool(
       title = "Credit account",
       description = "Adds a positive amount to an account and returns the transaction.")
+  @PreAuthorize("hasRole('ADMIN')")
   public AccountTransactionResponse credit(
       @McpArg(name = "accountId", description = "The account ID to credit.", required = true)
           String accountId,
@@ -77,6 +84,7 @@ public class EBanckMcpController {
   @McpTool(
       title = "Debit account",
       description = "Subtracts a positive amount from an account and returns the transaction.")
+  @PreAuthorize("hasRole('ADMIN')")
   public AccountTransactionResponse debit(
       @McpArg(name = "accountId", description = "The account ID to debit.", required = true)
           String accountId,
