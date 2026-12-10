@@ -22,6 +22,7 @@ public class DiscordIdentityLinkService {
   private final Clock clock;
   private final Map<String, PendingLink> pendingCodes = new ConcurrentHashMap<>();
   private final Map<String, String> discordToUserId = new ConcurrentHashMap<>();
+  private final Map<String, String> userIdToDiscord = new ConcurrentHashMap<>();
 
   @Autowired
   public DiscordIdentityLinkService() {
@@ -55,8 +56,17 @@ public class DiscordIdentityLinkService {
     if (pending == null || pending.expiresAt().isBefore(clock.instant())) {
       return Optional.empty();
     }
-    discordToUserId.put(discordUserId, pending.keycloakUserId());
-    return Optional.of(pending.keycloakUserId());
+    String keycloakUserId = pending.keycloakUserId();
+    // Maintient la cohérence 1-à-1 en cas de reliaison d'un compte.
+    String previousDiscord = userIdToDiscord.put(keycloakUserId, discordUserId);
+    if (previousDiscord != null && !previousDiscord.equals(discordUserId)) {
+      discordToUserId.remove(previousDiscord, keycloakUserId);
+    }
+    String previousUser = discordToUserId.put(discordUserId, keycloakUserId);
+    if (previousUser != null && !previousUser.equals(keycloakUserId)) {
+      userIdToDiscord.remove(previousUser, discordUserId);
+    }
+    return Optional.of(keycloakUserId);
   }
 
   public Optional<String> findLinkedUserId(String discordUserId) {
@@ -64,6 +74,13 @@ public class DiscordIdentityLinkService {
       return Optional.empty();
     }
     return Optional.ofNullable(discordToUserId.get(discordUserId));
+  }
+
+  public Optional<String> findLinkedDiscordUserId(String keycloakUserId) {
+    if (keycloakUserId == null || keycloakUserId.isBlank()) {
+      return Optional.empty();
+    }
+    return Optional.ofNullable(userIdToDiscord.get(keycloakUserId));
   }
 
   private static String generateRandomCode() {

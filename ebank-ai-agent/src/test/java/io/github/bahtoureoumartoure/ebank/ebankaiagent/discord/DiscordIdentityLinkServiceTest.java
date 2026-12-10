@@ -44,8 +44,14 @@ class DiscordIdentityLinkServiceTest {
 
     assertEquals("keycloak-sub-7", service.redeemCode("discord-42", response.code()).orElseThrow());
     assertEquals("keycloak-sub-7", service.findLinkedUserId("discord-42").orElseThrow());
+    assertEquals("discord-42", service.findLinkedDiscordUserId("keycloak-sub-7").orElseThrow());
     // Un second usage du même code doit être refusé.
     assertTrue(service.redeemCode("discord-99", response.code()).isEmpty());
+
+    DiscordLinkCodeResponse relink = service.generateOneTimeCode("keycloak-sub-7");
+    assertEquals("keycloak-sub-7", service.redeemCode("discord-43", relink.code()).orElseThrow());
+    assertEquals("discord-43", service.findLinkedDiscordUserId("keycloak-sub-7").orElseThrow());
+    assertTrue(service.findLinkedUserId("discord-42").isEmpty());
 
     DiscordLinkCodeResponse expired = service.generateOneTimeCode("keycloak-sub-8");
     currentTime.set(Instant.parse("2026-12-10T12:11:00Z"));

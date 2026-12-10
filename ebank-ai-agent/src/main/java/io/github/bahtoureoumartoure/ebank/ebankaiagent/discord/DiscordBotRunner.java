@@ -1,5 +1,6 @@
 package io.github.bahtoureoumartoure.ebank.ebankaiagent.discord;
 
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import net.dv8tion.jda.api.JDA;
@@ -48,5 +49,9 @@ public class DiscordBotRunner implements SmartLifecycle {
   @Override
   public boolean isRunning() {
     return jdaRef.get() != null;
+  }
+
+  public Optional<JDA> currentJda() {
+    return Optional.ofNullable(jdaRef.get());
   }
 }
