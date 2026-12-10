@@ -1,0 +1,52 @@
+# Les montants utilisent des chaînes décimales pour conserver leur précision exacte.
+type Query {
+  getAllAccounts: [Account!]!
+  getAccountById(id: ID!): Account!
+}
+
+type Mutation {
+  credit(accountId: ID!, amount: String!): AccountTransaction!
+  debit(accountId: ID!, amount: String!): AccountTransaction!
+}
+
+type Account {
+  id: ID!
+  createdAt: String!
+  balance: String!
+  type: AccountType!
+  status: AccountStatus!
+  currency: String!
+  customerId: ID!
+  customer: Customer!
+}
+
+type Customer {
+  id: ID!
+  name: String!
+  email: String
+}
+
+type AccountTransaction {
+  id: ID!
+  transactionDate: String!
+  amount: String!
+  type: TransactionType!
+  accountId: ID!
+  customerId: ID!
+}
+
+enum AccountType {
+  CURRENT_ACCOUNT
+  SAVING_ACCOUNT
+}
+
+enum AccountStatus {
+  CREATED
+  ACTIVATED
+  BLOCKED
+}
+
+enum TransactionType {
+  CREDIT
+  DEBIT
+}
