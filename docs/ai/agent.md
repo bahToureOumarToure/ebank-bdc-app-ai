@@ -26,11 +26,24 @@ autoriser la requête, ou `approved: false` pour la refuser. Les identifiants so
 serveur, consommés une seule fois et expirent après 15 minutes. Une conversation ayant une demande
 en attente ne peut pas recevoir un nouveau message avant sa résolution.
 
-**Limite actuelle :** ces routes ne sont pas encore protégées par Keycloak. Jusqu'à l'étape sécurité,
-ne pas exposer l'agent ni l'endpoint de confirmation à un réseau non fiable. L'intégration native
-de l'approbation Discord sera traitée dans l'étape Discord.
+**Limite actuelle :** les routes HTTP `/chat` et `/chat/confirm` ne sont pas encore protégées par
+Keycloak. Jusqu'à l'étape sécurité, ne pas exposer l'agent ni l'endpoint de confirmation à un
+réseau non fiable.
 Les requêtes chat acceptent au plus 4 000 caractères et les identifiants de conversation au plus
 128 caractères (`A-Z`, `a-z`, chiffres, `.`, `_`, `:` et `-`).
+
+## Canal Discord (JDA 6.7.0)
+
+`DiscordAgentListener` utilise JDA (`net.dv8tion:JDA:6.7.0`) avec les intents
+`GUILD_MESSAGES`, `DIRECT_MESSAGES` et `MESSAGE_CONTENT`. Il peut être désactivé avec
+`DISCORD_ENABLED=false` (actif par défaut, désactivé en profil `test`) ; si `DISCORD_TOKEN` est
+vide, `/chat` reste disponible sans démarrer le bot.
+
+Chaque message utilisateur utilise son identifiant Discord comme `conversationId`. Lorsqu'un tool
+d'écriture demande une approbation, le bot publie un récapitulatif accompagné de deux boutons
+natifs **Confirmer** et **Refuser** (`ebank-confirm:allow|deny:<userId>:<confirmationId>`). Seul
+l'auteur initial de la demande peut valider ou refuser l'opération (tout autre utilisateur reçoit une
+réponse éphémère de refus) ; une fois l'opération résolue, les boutons sont retirés du message.
 
 ## Checklist de test manuel
 
@@ -47,5 +60,9 @@ Les requêtes chat acceptent au plus 4 000 caractères et les identifiants de co
    `{"conversationId":"demo-1","confirmationId":"<id-retourné>","approved":false}`; le solde ne doit
    pas changer. Refaire une demande et l'approuver avec `approved: true`; l'opération ne doit se
    produire qu'une fois.
-5. Redémarrer l'agent et vérifier que les sessions en mémoire sont perdues. Les tests automatisés
-   mockent le modèle et les tools et n'appellent ni Groq ni les services MCP.
+5. Sur Discord (avec `DISCORD_TOKEN` configuré et l'intent *Message Content* activé dans le portail
+   Discord Developer), envoyer une demande de débit, vérifier que les boutons **Confirmer** /
+   **Refuser** apparaissent, qu'un autre compte reçoit un refus éphémère, et que le clic de l'auteur
+   exécute puis retire les boutons.
+6. Redémarrer l'agent et vérifier que les sessions en mémoire sont perdues. Les tests automatisés
+   mockent le modèle, JDA et les tools et n'appellent ni Groq, ni Discord, ni les services MCP.
