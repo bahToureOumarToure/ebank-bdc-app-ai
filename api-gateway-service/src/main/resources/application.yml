@@ -1,16 +1,93 @@
 server:
   port: 8888
+
 spring:
+  application:
+    name: api-gateway-service
+  config:
+    # Charge la configuration depuis config-service sans bloquer le démarrage s'il est absent.
+    import: optional:configserver:http://localhost:8889
   cloud:
+    discovery:
+      # Conserve le routage dynamique par découverte Eureka en complément des routes nommées.
+      enabled: true
     gateway:
       server:
         webflux:
+          globalcors:
+            # Applique le CORS sur les routes Gateway et les endpoints locaux de fallback.
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              "[/**]":
+                allowedOrigins:
+                  - "http://localhost:4200"
+                allowedMethods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowedHeaders:
+                  - Authorization
+                  - Content-Type
+                  - Accept
+                  - Idempotency-Key
+                allowCredentials: true
+                maxAge: 3600
           routes:
+            - id: account-service
+              uri: lb://ACCOUNT-SERVICE
+              predicates:
+                - Path=/api/accounts/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: accountServiceCircuitBreaker
+                    fallbackUri: forward:/fallback/account-service
             - id: customer-service
               uri: lb://CUSTOMER-SERVICE
               predicates:
                 - Path=/api/customers/**
-            - id: account-client
-              uri: lb://ACCOUNT-SERVICE
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: customerServiceCircuitBreaker
+                    fallbackUri: forward:/fallback/customer-service
+            - id: ebank-ai-agent
+              uri: lb://EBANK-AI-AGENT
               predicates:
-                - Path=/accounts/**
+                - Path=/chat,/chat/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: ebankAiAgentCircuitBreaker
+                    fallbackUri: forward:/fallback/ebank-ai-agent
+
+eureka:
+  client:
+    enabled: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+  timelimiter:
+    configs:
+      default:
+        # Laisse au moins 35 s pour couvrir le délai LLM de 30 s sur /chat.
+        timeout-duration: 35s
