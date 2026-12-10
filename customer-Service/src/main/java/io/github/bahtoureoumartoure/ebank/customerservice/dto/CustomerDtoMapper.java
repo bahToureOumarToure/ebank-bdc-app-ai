@@ -7,6 +7,11 @@ public final class CustomerDtoMapper {
 
   public static CustomerResponse toResponse(Customer customer) {
     // Le contrat API reste indépendant des annotations et relations de persistance.
-    return new CustomerResponse(customer.getId(), customer.getName(), customer.getEmail());
+    return new CustomerResponse(
+        customer.getId(),
+        customer.getName(),
+        customer.getEmail(),
+        customer.getPhone(),
+        customer.getUserId());
   }
 }

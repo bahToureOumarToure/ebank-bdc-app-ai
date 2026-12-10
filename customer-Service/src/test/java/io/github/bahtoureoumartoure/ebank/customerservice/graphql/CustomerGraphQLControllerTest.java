@@ -15,6 +15,7 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -28,10 +29,16 @@ class CustomerGraphQLControllerTest {
   @MockitoBean private JwtDecoder jwtDecoder;
 
   @Test
-  @WithMockUser(roles = "USER")
-  void returnsCustomerResponseForQuery() {
-    when(customerService.getCustomerById(1L))
-        .thenReturn(Customer.builder().id(1L).name("Amina").email("amina@example.com").build());
+  @WithMockUser(username = "sub-1", roles = "USER")
+  void returnsCustomerResponseForOwnedQuery() {
+    when(customerService.getCustomerForActor(1L, "sub-1", false))
+        .thenReturn(
+            Customer.builder()
+                .id(1L)
+                .userId("sub-1")
+                .name("Amina")
+                .email("amina@example.com")
+                .build());
 
     var response =
         graphQlTester
@@ -51,6 +58,25 @@ class CustomerGraphQLControllerTest {
     response.path("getCustomerById.id").entity(String.class).isEqualTo("1");
     response.path("getCustomerById.name").entity(String.class).isEqualTo("Amina");
     response.path("getCustomerById.email").entity(String.class).isEqualTo("amina@example.com");
+  }
+
+  @Test
+  @WithMockUser(username = "sub-1", roles = "USER")
+  void forbidsCustomerQueryForOtherCustomerOrGlobalList() {
+    when(customerService.getCustomerForActor(2L, "sub-1", false))
+        .thenThrow(new AccessDeniedException("You do not have access to this customer"));
+
+    graphQlTester
+        .document("query { getCustomerById(id: \"2\") { id } }")
+        .execute()
+        .errors()
+        .satisfy(errors -> assertEquals(ErrorType.FORBIDDEN, errors.get(0).getErrorType()));
+
+    graphQlTester
+        .document("query { getAllCustomers { id } }")
+        .execute()
+        .errors()
+        .satisfy(errors -> assertEquals(ErrorType.FORBIDDEN, errors.get(0).getErrorType()));
   }
 
   @Test

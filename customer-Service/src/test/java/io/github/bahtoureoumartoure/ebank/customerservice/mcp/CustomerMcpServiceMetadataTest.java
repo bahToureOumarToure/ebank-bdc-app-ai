@@ -15,13 +15,13 @@ import org.springframework.ai.mcp.annotation.McpTool;
 class CustomerMcpServiceMetadataTest {
   @Test
   void declaresRequiredArgumentsAndReadOnlyHintsForReadTools() {
-    Set<String> readOnlyTools = Set.of("getAllCustomers", "getCustomerById");
+    Set<String> readOnlyTools = Set.of("getAllCustomers", "getCustomerById", "getMyProfile");
     Method[] tools =
         Arrays.stream(CustomerMcpService.class.getDeclaredMethods())
             .filter(method -> method.isAnnotationPresent(McpTool.class))
             .toArray(Method[]::new);
 
-    assertEquals(3, tools.length);
+    assertEquals(4, tools.length);
     for (Method method : tools) {
       McpTool tool = method.getAnnotation(McpTool.class);
       assertFalse(tool.description().isBlank());
