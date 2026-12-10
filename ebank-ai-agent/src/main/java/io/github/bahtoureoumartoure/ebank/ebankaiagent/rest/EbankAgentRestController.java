@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +25,8 @@ public class EbankAgentRestController {
   }
 
   @GetMapping("/chat")
+  // Exige un utilisateur authentifié (USER ou ADMIN) pour dialoguer avec l'assistant bancaire.
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public AgentChatResponse chat(
       // Une limite évite d'envoyer des entrées arbitrairement longues au modèle distant.
       @RequestParam @NotBlank @Size(max = 4000) String query,
@@ -33,6 +36,7 @@ public class EbankAgentRestController {
   }
 
   @PostMapping("/chat/confirm")
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public AgentChatResponse confirm(@Valid @RequestBody ToolConfirmationRequest request) {
     return eBankAiAgent.confirm(
         request.conversationId(), request.confirmationId(), request.approved());
