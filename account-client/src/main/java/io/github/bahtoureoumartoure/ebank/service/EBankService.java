@@ -7,20 +7,16 @@ import io.github.bahtoureoumartoure.ebank.exception.NegativeAmountException;
 import io.github.bahtoureoumartoure.ebank.repository.AccountRepository;
 import io.github.bahtoureoumartoure.ebank.repository.TransactionRepository;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 @Service
-
-/*
-      CQRS (Command Query Responsibility Segregation) :
- dans les bonne pattern on separe les ecriture par les ecirteur dans des classe separe
-*/
 public class EBankService {
-  private AccountRepository accountRepository;
-  private TransactionRepository accountTransactionRepository;
+  private final AccountRepository accountRepository;
+  private final TransactionRepository accountTransactionRepository;
 
   public EBankService(
       AccountRepository accountRepository, TransactionRepository accountTransactionRepository) {
@@ -29,11 +25,9 @@ public class EBankService {
   }
 
   public Account getAccountById(String accountId) throws AccountNotFoundException {
-    Account account =
-        accountRepository
-            .findById(accountId)
-            .orElseThrow(() -> new AccountNotFoundException("Account not found"));
-    return account;
+    return accountRepository
+        .findById(accountId)
+        .orElseThrow(() -> new AccountNotFoundException("Account not found"));
   }
 
   public List<Account> getAllAccounts() {
@@ -42,68 +36,79 @@ public class EBankService {
 
   @Transactional
   public Account saveNewAccount(
-      double initialeBalance, AccountType accountType, String courrency, Long customerId) {
-    if (initialeBalance < 0) throw new NegativeAmountException("The Amount should be Positive");
+      BigDecimal initialBalance, AccountType accountType, String currency, Long customerId) {
+    if (initialBalance == null || initialBalance.signum() < 0) {
+      throw new NegativeAmountException("The Amount must be zero or positive");
+    }
 
     Account account =
         Account.builder()
             .id(UUID.randomUUID().toString())
-            .currency(courrency)
+            .currency(currency)
             .type(accountType)
-            .status(AcountStatut.CREATED)
+            .status(AccountStatus.CREATED)
             .customerId(customerId)
-            .createdAte(LocalDateTime.now())
-            .balance(initialeBalance)
+            .createdAt(LocalDateTime.now())
+            .balance(initialBalance)
             .build();
-    Account savedAcount = accountRepository.save(account);
-    AccountTransaction accountTransaction =
-        AccountTransaction.builder()
-            .amount(initialeBalance)
-            .type(TransactionType.CREDIT)
-            .transactionDate(LocalDateTime.now())
-            .account(savedAcount)
-            .build();
-    accountTransactionRepository.save(accountTransaction);
-    return savedAcount;
+    Account savedAccount = accountRepository.save(account);
+    if (initialBalance.signum() > 0) {
+      AccountTransaction initialCredit =
+          AccountTransaction.builder()
+              .amount(initialBalance)
+              .type(TransactionType.CREDIT)
+              .transactionDate(LocalDateTime.now())
+              .account(savedAccount)
+              .customerId(customerId)
+              .build();
+      accountTransactionRepository.save(initialCredit);
+    }
+    return savedAccount;
   }
 
   @Transactional
-  public AccountTransaction credit(String accountId, double amount) {
-    if (amount <= 0) throw new NegativeAmountException("Amount must be positive");
+  public AccountTransaction credit(String accountId, BigDecimal amount) {
+    validatePositiveAmount(amount);
     Account account = getAccountById(accountId);
 
-    account.setBalance(account.getBalance() + amount);
+    account.setBalance(account.getBalance().add(amount));
     Account savedAccount = accountRepository.save(account);
-    accountRepository.save(account);
     AccountTransaction accountTransaction =
         AccountTransaction.builder()
             .amount(amount)
             .transactionDate(LocalDateTime.now())
             .type(TransactionType.CREDIT)
             .account(savedAccount)
+            .customerId(account.getCustomerId())
             .build();
-    AccountTransaction transaction = accountTransactionRepository.save(accountTransaction);
-    return transaction;
+    return accountTransactionRepository.save(accountTransaction);
   }
 
   @Transactional
-  public AccountTransaction debit(String accountId, double amount) {
-    if (amount <= 0) throw new NegativeAmountException("Amount must be positive");
+  public AccountTransaction debit(String accountId, BigDecimal amount) {
+    validatePositiveAmount(amount);
     Account account = getAccountById(accountId);
-    if (account.getBalance() < amount)
+    if (account.getBalance().compareTo(amount) < 0) {
       throw new InsufficientBalanceException("Insufficient balance");
+    }
+
+    // Vérifier le solde avant l'enregistrement évite toute mutation partielle.
+    account.setBalance(account.getBalance().subtract(amount));
     Account savedAccount = accountRepository.save(account);
-    accountRepository.save(account);
     AccountTransaction accountTransaction =
         AccountTransaction.builder()
             .amount(amount)
             .transactionDate(LocalDateTime.now())
             .type(TransactionType.DEBIT)
             .account(savedAccount)
+            .customerId(account.getCustomerId())
             .build();
-    account.setBalance(account.getBalance() - amount);
+    return accountTransactionRepository.save(accountTransaction);
+  }
 
-    AccountTransaction transaction = accountTransactionRepository.save(accountTransaction);
-    return transaction;
+  private void validatePositiveAmount(BigDecimal amount) {
+    if (amount == null || amount.signum() <= 0) {
+      throw new NegativeAmountException("Amount must be positive");
+    }
   }
 }

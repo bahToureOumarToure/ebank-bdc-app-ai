@@ -1,10 +1,14 @@
 package io.github.bahtoureoumartoure.ebank.mcp;
 
+import io.github.bahtoureoumartoure.ebank.client.CustomerLookupService;
 import io.github.bahtoureoumartoure.ebank.domain.Account;
-import io.github.bahtoureoumartoure.ebank.domain.AccountTransaction;
 import io.github.bahtoureoumartoure.ebank.domain.AccountType;
-import io.github.bahtoureoumartoure.ebank.exception.AccountNotFoundException;
+import io.github.bahtoureoumartoure.ebank.dto.AccountCustomerResponse;
+import io.github.bahtoureoumartoure.ebank.dto.AccountDtoMapper;
+import io.github.bahtoureoumartoure.ebank.dto.AccountResponse;
+import io.github.bahtoureoumartoure.ebank.dto.AccountTransactionResponse;
 import io.github.bahtoureoumartoure.ebank.service.EBankService;
+import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.ai.mcp.annotation.McpArg;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -13,42 +17,79 @@ import org.springframework.stereotype.Component;
 @Component
 public class EBanckMcpController {
   private final EBankService ebankService;
+  private final CustomerLookupService customerLookupService;
 
-  public EBanckMcpController(EBankService ebankService) {
+  public EBanckMcpController(
+      EBankService ebankService, CustomerLookupService customerLookupService) {
     this.ebankService = ebankService;
+    this.customerLookupService = customerLookupService;
   }
 
-  @McpTool(description = "Get account by id")
-  public Account getAccountById(@McpArg(description = "the accont id") String accountId)
-      throws AccountNotFoundException {
-    return ebankService.getAccountById(accountId);
+  @McpTool(
+      title = "Get account by ID",
+      description = "Returns an account and its customer details without changing account data.",
+      annotations = @McpTool.McpAnnotations(readOnlyHint = true))
+  public AccountResponse getAccountById(
+      @McpArg(name = "accountId", description = "The account ID to retrieve.", required = true)
+          String accountId) {
+    Account account = ebankService.getAccountById(accountId);
+    return toResponse(account, customerLookupService.findCustomerForRead(account.getCustomerId()));
   }
 
-  @McpTool(description = "Get all accounts")
-  public List<Account> getAllAccounts() {
-    return ebankService.getAllAccounts();
+  @McpTool(
+      title = "List accounts",
+      description = "Returns all accounts with their customer details.",
+      annotations = @McpTool.McpAnnotations(readOnlyHint = true))
+  public List<AccountResponse> getAllAccounts() {
+    return ebankService.getAllAccounts().stream().map(this::toResponse).toList();
   }
 
-  @McpTool(description = "Save new account")
-  public Account saveNewAccount(
-      @McpArg(description = "The initial balance") double initialeBalance,
-      @McpArg(description = "The account type") AccountType accountType,
-      @McpArg(description = "The currency") String courrency,
-      @McpArg(description = "The owner customer id") Long customerId) {
-    return ebankService.saveNewAccount(initialeBalance, accountType, courrency, customerId);
+  @McpTool(title = "Create account", description = "Creates an account for an existing customer.")
+  public AccountResponse saveNewAccount(
+      @McpArg(
+              name = "initialBalance",
+              description = "The non-negative opening balance.",
+              required = true)
+          BigDecimal initialBalance,
+      @McpArg(name = "accountType", description = "The account type.", required = true)
+          AccountType accountType,
+      @McpArg(name = "currency", description = "The account currency code.", required = true)
+          String currency,
+      @McpArg(name = "customerId", description = "The existing customer's ID.", required = true)
+          Long customerId) {
+    AccountCustomerResponse customer = customerLookupService.requireCustomer(customerId);
+    Account account =
+        ebankService.saveNewAccount(initialBalance, accountType, currency, customerId);
+    return toResponse(account, customer);
   }
 
-  @McpTool(description = "Credit Account")
-  public AccountTransaction credit(
-      @McpArg(description = "The account id") String accountId,
-      @McpArg(description = "The crdited amount") double amount) {
-    return ebankService.credit(accountId, amount);
+  @McpTool(
+      title = "Credit account",
+      description = "Adds a positive amount to an account and returns the transaction.")
+  public AccountTransactionResponse credit(
+      @McpArg(name = "accountId", description = "The account ID to credit.", required = true)
+          String accountId,
+      @McpArg(name = "amount", description = "The positive amount to add.", required = true)
+          BigDecimal amount) {
+    return AccountDtoMapper.toResponse(ebankService.credit(accountId, amount));
   }
 
-  @McpTool(description = "Debit Account")
-  public AccountTransaction debit(
-      @McpArg(description = "The account id") String accountId,
-      @McpArg(description = "The debited amount ") double amount) {
-    return ebankService.debit(accountId, amount);
+  @McpTool(
+      title = "Debit account",
+      description = "Subtracts a positive amount from an account and returns the transaction.")
+  public AccountTransactionResponse debit(
+      @McpArg(name = "accountId", description = "The account ID to debit.", required = true)
+          String accountId,
+      @McpArg(name = "amount", description = "The positive amount to subtract.", required = true)
+          BigDecimal amount) {
+    return AccountDtoMapper.toResponse(ebankService.debit(accountId, amount));
+  }
+
+  private AccountResponse toResponse(Account account) {
+    return toResponse(account, customerLookupService.findCustomerForRead(account.getCustomerId()));
+  }
+
+  private AccountResponse toResponse(Account account, AccountCustomerResponse customer) {
+    return AccountDtoMapper.toResponse(account, customer);
   }
 }

@@ -1,51 +1,79 @@
 package io.github.bahtoureoumartoure.ebank.rest;
 
+import io.github.bahtoureoumartoure.ebank.client.CustomerLookupService;
 import io.github.bahtoureoumartoure.ebank.domain.Account;
-import io.github.bahtoureoumartoure.ebank.domain.AccountTransaction;
-import io.github.bahtoureoumartoure.ebank.domain.AccountType;
-import io.github.bahtoureoumartoure.ebank.exception.AccountNotFoundException;
+import io.github.bahtoureoumartoure.ebank.dto.AccountCustomerResponse;
+import io.github.bahtoureoumartoure.ebank.dto.AccountDtoMapper;
+import io.github.bahtoureoumartoure.ebank.dto.AccountOperationRequest;
+import io.github.bahtoureoumartoure.ebank.dto.AccountResponse;
+import io.github.bahtoureoumartoure.ebank.dto.AccountTransactionResponse;
+import io.github.bahtoureoumartoure.ebank.dto.CreateAccountRequest;
 import io.github.bahtoureoumartoure.ebank.service.EBankService;
+import jakarta.validation.Valid;
+import java.net.URI;
 import java.util.List;
-import java.util.Map;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@RequestMapping("/api/accounts")
 public class EbankController {
-  private EBankService ebankService;
+  private final EBankService ebankService;
+  private final CustomerLookupService customerLookupService;
 
-  public EbankController(EBankService ebankService) {
+  public EbankController(EBankService ebankService, CustomerLookupService customerLookupService) {
     this.ebankService = ebankService;
+    this.customerLookupService = customerLookupService;
   }
 
-  @GetMapping("/accounts/{accountId}")
-  public Account getAccountById(@PathVariable String accountId) throws AccountNotFoundException {
-    return ebankService.getAccountById(accountId);
+  @GetMapping("/{accountId}")
+  public AccountResponse getAccountById(@PathVariable String accountId) {
+    Account account = ebankService.getAccountById(accountId);
+    return toResponse(account, customerLookupService.findCustomerForRead(account.getCustomerId()));
   }
 
-  @GetMapping("/accounts")
-  public List<Account> getAllAccounts() {
-    return ebankService.getAllAccounts();
+  @GetMapping
+  public List<AccountResponse> getAllAccounts() {
+    return ebankService.getAllAccounts().stream().map(this::toResponse).toList();
   }
 
-  @PostMapping("/accounts/save")
-  public Account saveNewAccount(
-      double initialeBalance, AccountType accountType, String courrency, Long customerId) {
-    return ebankService.saveNewAccount(initialeBalance, accountType, courrency, customerId);
+  @PostMapping
+  public ResponseEntity<AccountResponse> saveNewAccount(
+      @Valid @RequestBody CreateAccountRequest request) {
+    AccountCustomerResponse customer = customerLookupService.requireCustomer(request.customerId());
+    Account account =
+        ebankService.saveNewAccount(
+            request.initialBalance(),
+            request.accountType(),
+            request.currency(),
+            request.customerId());
+    AccountResponse accountResponse = toResponse(account, customer);
+    return ResponseEntity.created(URI.create("/api/accounts/" + accountResponse.id()))
+        .body(accountResponse);
   }
 
-  @PostMapping("/accounts/credit")
-  public AccountTransaction credit(String accountId, double amount) {
-    return ebankService.credit(accountId, amount);
+  @PostMapping("/{accountId}/credit")
+  public AccountTransactionResponse credit(
+      @PathVariable String accountId, @Valid @RequestBody AccountOperationRequest request) {
+    return AccountDtoMapper.toResponse(ebankService.credit(accountId, request.amount()));
   }
 
-  @PostMapping("/accounts/debit")
-  public AccountTransaction debit(String accountId, double amount) {
-    return ebankService.debit(accountId, amount);
+  @PostMapping("/{accountId}/debit")
+  public AccountTransactionResponse debit(
+      @PathVariable String accountId, @Valid @RequestBody AccountOperationRequest request) {
+    return AccountDtoMapper.toResponse(ebankService.debit(accountId, request.amount()));
   }
 
-  @ExceptionHandler(Exception.class)
-  public ResponseEntity Excetionhandler(Exception ex) {
-    return ResponseEntity.internalServerError().body(Map.of("ErrorMessage", ex.getMessage()));
+  private AccountResponse toResponse(Account account) {
+    return toResponse(account, customerLookupService.findCustomerForRead(account.getCustomerId()));
+  }
+
+  private AccountResponse toResponse(Account account, AccountCustomerResponse customer) {
+    return AccountDtoMapper.toResponse(account, customer);
   }
 }
