@@ -32,6 +32,8 @@ jobs:
             ebank-ai-agent: ['ebank-ai-agent/**']
             discovery-service: ['discovery-service/**']
             api-gateway-service: ['api-gateway-service/**']
+            # Déclenche la vérification de config-service dès qu'un fichier de config-repo change.
+            config-service: ['config-service/**', 'config-repo/**']
             front: ['angular-front/**']
       - id: set
         env:
@@ -39,7 +41,7 @@ jobs:
           SHARED: ${{ steps.filter.outputs.shared }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          ALL='["account-client","customer-Service","ebank-ai-agent","discovery-service","api-gateway-service"]'
+          ALL='["account-client","customer-Service","ebank-ai-agent","discovery-service","api-gateway-service","config-service"]'
           if [ "$EVENT_NAME" = "push" ] || [ "$SHARED" = "true" ]; then
             echo "modules=$ALL" >> "$GITHUB_OUTPUT"
           else

@@ -14,6 +14,8 @@
         <module>ebank-ai-agent</module>
         <module>discovery-service</module>
         <module>api-gateway-service</module>
+        <!-- Centralise la configuration non sensible des microservices via Spring Cloud Config Server. -->
+        <module>config-service</module>
     </modules>
 
     <properties>
