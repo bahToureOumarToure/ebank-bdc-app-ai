@@ -48,10 +48,17 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-session-advisor</artifactId>
         </dependency>
+        <!-- Remplace le starter Discord Boot 3.5 par JDA 6.7.0 ; opus-java est exclu car le bot est uniquement textuel. -->
         <dependency>
-            <groupId>com.zgamelogic</groupId>
-            <artifactId>spring-boot-starter-discord</artifactId>
-            <version>5.0.4</version>
+            <groupId>net.dv8tion</groupId>
+            <artifactId>JDA</artifactId>
+            <version>6.7.0</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>club.minnced</groupId>
+                    <artifactId>opus-java</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.springframework.ai</groupId>

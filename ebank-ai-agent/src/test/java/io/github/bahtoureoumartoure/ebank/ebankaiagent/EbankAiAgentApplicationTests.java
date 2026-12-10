@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import com.zgamelogic.discord.components.DiscordBot;
 import io.github.bahtoureoumartoure.ebank.ebankaiagent.agents.EBankAiAgent;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,10 +38,8 @@ import org.springframework.web.server.ResponseStatusException;
 class EbankAiAgentApplicationTests {
   private static final AtomicInteger TOOL_EXECUTIONS = new AtomicInteger();
 
-  // Ces substituts évitent tout appel à des services externes pendant les tests.
+  // Ce substitut évite tout appel au modèle distant pendant les tests.
   @MockitoBean private ChatModel chatModel;
-
-  @MockitoBean private DiscordBot discordBot;
 
   @Autowired private EBankAiAgent agent;
 
