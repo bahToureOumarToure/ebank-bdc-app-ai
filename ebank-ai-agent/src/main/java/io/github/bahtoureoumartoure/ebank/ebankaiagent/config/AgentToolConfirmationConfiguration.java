@@ -8,7 +8,15 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class AgentToolConfirmationConfiguration {
   private static final Set<String> READ_ONLY_TOOLS =
-      Set.of("getAccountById", "getAllAccounts", "getAllCustomers", "getCustomerById");
+      Set.of(
+          "getAccountById",
+          "getAllAccounts",
+          "getAllCustomers",
+          "getCustomerById",
+          "getMyAccounts",
+          "getMyAccountById",
+          "getMyAccountTransactions",
+          "getMyProfile");
 
   @Bean
   ToolCallConfirmationPolicy bankingToolConfirmationPolicy() {

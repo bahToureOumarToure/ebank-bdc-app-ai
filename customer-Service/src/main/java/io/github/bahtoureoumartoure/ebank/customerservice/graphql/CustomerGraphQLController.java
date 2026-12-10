@@ -6,6 +6,7 @@ import io.github.bahtoureoumartoure.ebank.customerservice.dto.CreateCustomerRequ
 import io.github.bahtoureoumartoure.ebank.customerservice.dto.CustomerDtoMapper;
 import io.github.bahtoureoumartoure.ebank.customerservice.dto.CustomerResponse;
 import io.github.bahtoureoumartoure.ebank.customerservice.exception.CustomerNotFoundException;
+import io.github.bahtoureoumartoure.ebank.customerservice.security.CurrentUserIdentity;
 import io.github.bahtoureoumartoure.ebank.customerservice.service.CustomerService;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
@@ -17,7 +18,9 @@ import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 
 @Controller
@@ -29,8 +32,8 @@ public class CustomerGraphQLController {
   }
 
   @QueryMapping
-  // Autorise la lecture des clients aux rôles USER et ADMIN.
-  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
+  // Réserve le listing global de tous les clients au rôle ADMIN.
+  @PreAuthorize("hasRole('ADMIN')")
   public List<CustomerResponse> getAllCustomers() {
     return customerService.getAllCustomers().stream().map(CustomerDtoMapper::toResponse).toList();
   }
@@ -38,7 +41,10 @@ public class CustomerGraphQLController {
   @QueryMapping
   @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public CustomerResponse getCustomerById(@Argument Long id) {
-    return CustomerDtoMapper.toResponse(customerService.getCustomerById(id));
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    String userId = CurrentUserIdentity.currentUserId(authentication);
+    boolean isAdmin = CurrentUserIdentity.isAdmin(authentication);
+    return CustomerDtoMapper.toResponse(customerService.getCustomerForActor(id, userId, isAdmin));
   }
 
   @MutationMapping

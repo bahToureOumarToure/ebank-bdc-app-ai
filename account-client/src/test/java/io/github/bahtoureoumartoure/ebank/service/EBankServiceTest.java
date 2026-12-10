@@ -5,8 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import io.github.bahtoureoumartoure.ebank.domain.*;
+import io.github.bahtoureoumartoure.ebank.exception.AccountNotActiveException;
 import io.github.bahtoureoumartoure.ebank.exception.AccountNotFoundException;
 import io.github.bahtoureoumartoure.ebank.exception.InsufficientBalanceException;
+import io.github.bahtoureoumartoure.ebank.exception.InvalidTransferException;
 import io.github.bahtoureoumartoure.ebank.exception.NegativeAmountException;
 import io.github.bahtoureoumartoure.ebank.repository.AccountRepository;
 import io.github.bahtoureoumartoure.ebank.repository.TransactionRepository;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class EBankServiceTest {
@@ -61,7 +64,7 @@ class EBankServiceTest {
     assertNotNull(result.getId());
     assertNotNull(result.getCreatedAt());
     assertEquals(new BigDecimal("100.00"), result.getBalance());
-    assertEquals(AccountStatus.CREATED, result.getStatus());
+    assertEquals(AccountStatus.ACTIVATED, result.getStatus());
     verify(transactionRepository).save(any(AccountTransaction.class));
   }
 
@@ -86,6 +89,105 @@ class EBankServiceTest {
         NegativeAmountException.class,
         () -> service.saveNewAccount(null, AccountType.CURRENT_ACCOUNT, "MAD", 7L));
     verifyNoInteractions(accountRepository, transactionRepository);
+  }
+
+  @Test
+  void requestsSelfServiceAccountOpeningInPendingStatusAndUpdatesStatus() {
+    when(accountRepository.save(any(Account.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    Account pending =
+        service.requestAccountOpening(AccountType.SAVING_ACCOUNT, " mad ", 7L, "sub-7");
+
+    assertEquals(AccountStatus.PENDING, pending.getStatus());
+    assertEquals(BigDecimal.ZERO, pending.getBalance());
+    assertEquals("MAD", pending.getCurrency());
+    assertEquals(7L, pending.getCustomerId());
+    verifyNoInteractions(transactionRepository);
+
+    when(accountRepository.findById(pending.getId())).thenReturn(Optional.of(pending));
+    Account activated =
+        service.updateAccountStatus(pending.getId(), AccountStatus.ACTIVATED, "admin-1");
+    assertEquals(AccountStatus.ACTIVATED, activated.getStatus());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.updateAccountStatus(pending.getId(), null, "admin-1"));
+  }
+
+  @Test
+  void enforcesCustomerOwnershipOnAccountReadsTransactionsAndMutations() {
+    Account foreignAccount = account("foreign-1", "100.00", AccountStatus.ACTIVATED, "MAD", 99L);
+    Account ownedAccount = account("owned-1", "50.00", AccountStatus.ACTIVATED, "MAD", 7L);
+    when(accountRepository.findByCustomerId(7L)).thenReturn(List.of(ownedAccount));
+    when(accountRepository.findById("foreign-1")).thenReturn(Optional.of(foreignAccount));
+    when(accountRepository.findById("owned-1")).thenReturn(Optional.of(ownedAccount));
+    when(transactionRepository.findByAccountIdOrderByTransactionDateDesc("owned-1"))
+        .thenReturn(List.of());
+
+    assertEquals(1, service.getAccountsForCustomer(7L).size());
+    assertThrows(AccessDeniedException.class, () -> service.getAccountsForCustomer(0L));
+
+    assertSame(ownedAccount, service.getOwnedAccount("owned-1", 7L));
+    assertTrue(service.getOwnedAccountTransactions("owned-1", 7L).isEmpty());
+
+    assertThrows(AccessDeniedException.class, () -> service.getOwnedAccount("foreign-1", 7L));
+    assertThrows(
+        AccessDeniedException.class, () -> service.getOwnedAccountTransactions("foreign-1", 7L));
+    assertThrows(
+        AccessDeniedException.class,
+        () -> service.creditOwnedAccount("foreign-1", new BigDecimal("10.00"), 7L, "sub-7"));
+    assertThrows(
+        AccessDeniedException.class,
+        () -> service.debitOwnedAccount("foreign-1", new BigDecimal("10.00"), 7L, "sub-7"));
+    verify(accountRepository, never()).save(any(Account.class));
+  }
+
+  @Test
+  void rejectsOperationsOnPendingSuspendedOrBlockedAccounts() {
+    Account pending = account("pending-1", "100.00", AccountStatus.PENDING, "MAD", 7L);
+    Account suspended = account("suspended-1", "100.00", AccountStatus.SUSPENDED, "MAD", 7L);
+    when(accountRepository.findById("pending-1")).thenReturn(Optional.of(pending));
+    when(accountRepository.findById("suspended-1")).thenReturn(Optional.of(suspended));
+
+    assertThrows(
+        AccountNotActiveException.class,
+        () -> service.credit("pending-1", new BigDecimal("10.00"), "sub-7"));
+    assertThrows(
+        AccountNotActiveException.class,
+        () -> service.debit("suspended-1", new BigDecimal("10.00"), "sub-7"));
+    verify(accountRepository, never()).save(any(Account.class));
+    verifyNoInteractions(transactionRepository);
+  }
+
+  @Test
+  void transfersFundsBetweenActiveOwnedSourceAndSameCurrencyDestination() {
+    Account source = account("src-1", "100.00", AccountStatus.ACTIVATED, "MAD", 7L);
+    Account destination = account("dst-1", "20.00", AccountStatus.ACTIVATED, "MAD", 8L);
+    when(accountRepository.findById("src-1")).thenReturn(Optional.of(source));
+    when(accountRepository.findById("dst-1")).thenReturn(Optional.of(destination));
+    when(accountRepository.save(any(Account.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(transactionRepository.save(any(AccountTransaction.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    TransferResult result =
+        service.transferOwnedAccount("src-1", "dst-1", new BigDecimal("35.00"), 7L, "sub-7");
+
+    assertEquals(new BigDecimal("65.00"), source.getBalance());
+    assertEquals(new BigDecimal("55.00"), destination.getBalance());
+    assertEquals(TransactionType.DEBIT, result.debitTransaction().getType());
+    assertEquals(TransactionType.CREDIT, result.creditTransaction().getType());
+
+    assertThrows(
+        InvalidTransferException.class,
+        () -> service.transferOwnedAccount("src-1", "src-1", new BigDecimal("5.00"), 7L, "sub-7"));
+
+    Account eurDestination = account("dst-eur", "20.00", AccountStatus.ACTIVATED, "EUR", 8L);
+    when(accountRepository.findById("dst-eur")).thenReturn(Optional.of(eurDestination));
+    assertThrows(
+        InvalidTransferException.class,
+        () ->
+            service.transferOwnedAccount("src-1", "dst-eur", new BigDecimal("5.00"), 7L, "sub-7"));
   }
 
   @Test
@@ -155,6 +257,17 @@ class EBankServiceTest {
   }
 
   private Account account(String id, String balance) {
-    return Account.builder().id(id).balance(new BigDecimal(balance)).customerId(7L).build();
+    return account(id, balance, AccountStatus.ACTIVATED, "MAD", 7L);
+  }
+
+  private Account account(
+      String id, String balance, AccountStatus status, String currency, Long customerId) {
+    return Account.builder()
+        .id(id)
+        .balance(new BigDecimal(balance))
+        .status(status)
+        .currency(currency)
+        .customerId(customerId)
+        .build();
   }
 }

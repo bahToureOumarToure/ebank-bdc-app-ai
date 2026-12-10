@@ -4,6 +4,7 @@ import io.github.bahtoureoumartoure.ebank.client.CustomerLookupService;
 import io.github.bahtoureoumartoure.ebank.domain.Account;
 import io.github.bahtoureoumartoure.ebank.domain.AccountTransaction;
 import io.github.bahtoureoumartoure.ebank.dto.AccountCustomerResponse;
+import io.github.bahtoureoumartoure.ebank.exception.AccountNotActiveException;
 import io.github.bahtoureoumartoure.ebank.exception.AccountNotFoundException;
 import io.github.bahtoureoumartoure.ebank.exception.InsufficientBalanceException;
 import io.github.bahtoureoumartoure.ebank.exception.NegativeAmountException;
@@ -35,8 +36,8 @@ public class AccountGrpcService extends AccountServiceGrpc.AccountServiceImplBas
   }
 
   @Override
-  // Autorise la lecture gRPC aux rôles USER et ADMIN.
-  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
+  // Réserve les endpoints gRPC internes au rôle ADMIN (le self-service USER passe par /me).
+  @PreAuthorize("hasRole('ADMIN')")
   public void getAccount(
       GetAccountRequest request, StreamObserver<AccountResponse> responseObserver) {
     try {
@@ -49,7 +50,7 @@ public class AccountGrpcService extends AccountServiceGrpc.AccountServiceImplBas
   }
 
   @Override
-  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   public void listAccounts(
       ListAccountsRequest request, StreamObserver<ListAccountsResponse> responseObserver) {
     List<AccountResponse> accounts =
@@ -93,7 +94,7 @@ public class AccountGrpcService extends AccountServiceGrpc.AccountServiceImplBas
     } catch (NegativeAmountException exception) {
       responseObserver.onError(
           Status.INVALID_ARGUMENT.withDescription(exception.getMessage()).asRuntimeException());
-    } catch (InsufficientBalanceException exception) {
+    } catch (InsufficientBalanceException | AccountNotActiveException exception) {
       responseObserver.onError(
           Status.FAILED_PRECONDITION.withDescription(exception.getMessage()).asRuntimeException());
     }

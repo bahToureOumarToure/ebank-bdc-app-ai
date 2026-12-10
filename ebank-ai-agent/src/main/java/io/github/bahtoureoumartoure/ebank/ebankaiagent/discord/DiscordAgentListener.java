@@ -26,9 +26,12 @@ public class DiscordAgentListener extends ListenerAdapter {
   private static final String ACTION_DENY = "deny";
 
   private final EBankAiAgent eBankAiAgent;
+  private final DiscordIdentityLinkService discordIdentityLinkService;
 
-  public DiscordAgentListener(EBankAiAgent eBankAiAgent) {
+  public DiscordAgentListener(
+      EBankAiAgent eBankAiAgent, DiscordIdentityLinkService discordIdentityLinkService) {
     this.eBankAiAgent = eBankAiAgent;
+    this.discordIdentityLinkService = discordIdentityLinkService;
   }
 
   @Override
@@ -41,8 +44,27 @@ public class DiscordAgentListener extends ListenerAdapter {
       return;
     }
 
-    // L'identifiant Discord de l'auteur isole sa session et ses confirmations en attente.
-    String conversationId = event.getAuthor().getId();
+    String discordUserId = event.getAuthor().getId();
+    String trimmedQuery = query.trim();
+    if (isLinkCommand(trimmedQuery)) {
+      handleLinkCommand(event, discordUserId, trimmedQuery);
+      return;
+    }
+
+    // Exige la liaison préalable entre le compte Discord et l'identité Keycloak (code unique).
+    Optional<String> linkedUserId = discordIdentityLinkService.findLinkedUserId(discordUserId);
+    if (linkedUserId.isEmpty()) {
+      event
+          .getChannel()
+          .sendMessage(
+              "Compte Discord non lié. Générez un code à usage unique dans l'application "
+                  + "(POST /chat/discord-link-code) puis envoyez `!link <CODE>`.")
+          .queue();
+      return;
+    }
+
+    // L'identifiant de conversation combine le sub Keycloak et l'id Discord pour isoler la session.
+    String conversationId = scopedConversationId(linkedUserId.get(), discordUserId);
     try {
       AgentChatResponse response = eBankAiAgent.chat(query, conversationId);
       String message = formatMessage(response);
@@ -50,15 +72,15 @@ public class DiscordAgentListener extends ListenerAdapter {
         event
             .getChannel()
             .sendMessage(message)
-            .setComponents(confirmationRow(conversationId, response.confirmationId()))
+            .setComponents(confirmationRow(discordUserId, response.confirmationId()))
             .queue();
       } else {
         event.getChannel().sendMessage(message).queue();
       }
     } catch (ResponseStatusException exception) {
       LOGGER.warn(
-          "Rejected Discord chat request for user={}: {}",
-          conversationId,
+          "Rejected Discord chat request for discordUser={}: {}",
+          sanitizeForLog(discordUserId),
           exception.getStatusCode());
       event.getChannel().sendMessage(formatChatStatusError(exception)).queue();
     } catch (RuntimeException exception) {
@@ -99,14 +121,23 @@ public class DiscordAgentListener extends ListenerAdapter {
   }
 
   private void resolveConfirmation(
-      InteractionHook hook, String ownerUserId, String confirmationId, boolean approved) {
+      InteractionHook hook, String ownerDiscordUserId, String confirmationId, boolean approved) {
+    Optional<String> linkedUserId = discordIdentityLinkService.findLinkedUserId(ownerDiscordUserId);
+    if (linkedUserId.isEmpty()) {
+      hook.editOriginal("Compte Discord non lié. Liez votre compte avant de confirmer.")
+          .setComponents(List.of())
+          .queue();
+      return;
+    }
+    String scopedConversationId = scopedConversationId(linkedUserId.get(), ownerDiscordUserId);
     try {
-      AgentChatResponse result = eBankAiAgent.confirm(ownerUserId, confirmationId, approved);
+      AgentChatResponse result =
+          eBankAiAgent.confirm(scopedConversationId, confirmationId, approved);
       String message = formatMessage(result);
       if (result.confirmationRequired()) {
         // Si un autre tool d'écriture suit, conserve des boutons liés au nouvel identifiant.
         hook.editOriginal(message)
-            .setComponents(confirmationRow(ownerUserId, result.confirmationId()))
+            .setComponents(confirmationRow(ownerDiscordUserId, result.confirmationId()))
             .queue();
       } else {
         // Retire les boutons une fois la demande résolue pour éviter un second clic trompeur.
@@ -114,7 +145,9 @@ public class DiscordAgentListener extends ListenerAdapter {
       }
     } catch (ResponseStatusException exception) {
       LOGGER.warn(
-          "Rejected Discord confirmation for user={}: {}", ownerUserId, exception.getStatusCode());
+          "Rejected Discord confirmation for discordUser={}: {}",
+          sanitizeForLog(ownerDiscordUserId),
+          exception.getStatusCode());
       hook.editOriginal(formatConfirmStatusError(exception)).setComponents(List.of()).queue();
     } catch (RuntimeException exception) {
       LOGGER.error("Unexpected error while confirming Discord tool action", exception);
@@ -122,6 +155,39 @@ public class DiscordAgentListener extends ListenerAdapter {
           .setComponents(List.of())
           .queue();
     }
+  }
+
+  private void handleLinkCommand(
+      MessageReceivedEvent event, String discordUserId, String trimmedQuery) {
+    String[] tokens = trimmedQuery.split("\\s+", 2);
+    String rawCode = tokens.length == 2 ? tokens[1] : "";
+    Optional<String> redeemed = discordIdentityLinkService.redeemCode(discordUserId, rawCode);
+    if (redeemed.isPresent()) {
+      event
+          .getChannel()
+          .sendMessage("Votre compte Discord est désormais lié à votre profil bancaire.")
+          .queue();
+    } else {
+      event.getChannel().sendMessage("Code de liaison invalide, déjà utilisé ou expiré.").queue();
+    }
+  }
+
+  private static boolean isLinkCommand(String trimmedQuery) {
+    if (!trimmedQuery.regionMatches(true, 0, "!link", 0, 5)) {
+      return false;
+    }
+    return trimmedQuery.length() == 5 || Character.isWhitespace(trimmedQuery.charAt(5));
+  }
+
+  private static String scopedConversationId(String linkedUserId, String discordUserId) {
+    String safeUser = linkedUserId.replaceAll("[^A-Za-z0-9._-]", "_");
+    String safeDiscord = discordUserId.replaceAll("[^A-Za-z0-9._-]", "_");
+    String combined = safeUser + ":discord:" + safeDiscord;
+    return combined.length() > 128 ? combined.substring(0, 128) : combined;
+  }
+
+  private static String sanitizeForLog(String value) {
+    return value == null ? "unknown" : value.replaceAll("[\\r\\n\\t]", "_");
   }
 
   private ActionRow confirmationRow(String userId, String confirmationId) {
