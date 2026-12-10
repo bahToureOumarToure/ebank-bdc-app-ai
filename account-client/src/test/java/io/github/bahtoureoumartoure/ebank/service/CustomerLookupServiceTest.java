@@ -16,9 +16,12 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest
+// Isole les tests Feign de la découverte Eureka et du serveur gRPC fixe.
+@ActiveProfiles("test")
 class CustomerLookupServiceTest {
   @Autowired private CustomerLookupService customerLookupService;
   @MockitoBean private CustomerClient customerClient;
