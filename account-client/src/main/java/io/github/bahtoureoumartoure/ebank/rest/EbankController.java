@@ -13,6 +13,7 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,17 +33,22 @@ public class EbankController {
   }
 
   @GetMapping("/{accountId}")
+  // Autorise la lecture des comptes aux utilisateurs authentifiés (USER ou ADMIN).
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public AccountResponse getAccountById(@PathVariable String accountId) {
     Account account = ebankService.getAccountById(accountId);
     return toResponse(account, customerLookupService.findCustomerForRead(account.getCustomerId()));
   }
 
   @GetMapping
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public List<AccountResponse> getAllAccounts() {
     return ebankService.getAllAccounts().stream().map(this::toResponse).toList();
   }
 
   @PostMapping
+  // Réserve la création de compte et les opérations de solde au rôle ADMIN avant l'étape 11b (/me).
+  @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<AccountResponse> saveNewAccount(
       @Valid @RequestBody CreateAccountRequest request) {
     AccountCustomerResponse customer = customerLookupService.requireCustomer(request.customerId());
@@ -58,12 +64,14 @@ public class EbankController {
   }
 
   @PostMapping("/{accountId}/credit")
+  @PreAuthorize("hasRole('ADMIN')")
   public AccountTransactionResponse credit(
       @PathVariable String accountId, @Valid @RequestBody AccountOperationRequest request) {
     return AccountDtoMapper.toResponse(ebankService.credit(accountId, request.amount()));
   }
 
   @PostMapping("/{accountId}/debit")
+  @PreAuthorize("hasRole('ADMIN')")
   public AccountTransactionResponse debit(
       @PathVariable String accountId, @Valid @RequestBody AccountOperationRequest request) {
     return AccountDtoMapper.toResponse(ebankService.debit(accountId, request.amount()));

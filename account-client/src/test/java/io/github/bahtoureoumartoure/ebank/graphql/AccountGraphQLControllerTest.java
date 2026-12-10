@@ -1,6 +1,7 @@
 package io.github.bahtoureoumartoure.ebank.graphql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -13,24 +14,37 @@ import io.github.bahtoureoumartoure.ebank.domain.AccountType;
 import io.github.bahtoureoumartoure.ebank.domain.TransactionType;
 import io.github.bahtoureoumartoure.ebank.dto.AccountCustomerResponse;
 import io.github.bahtoureoumartoure.ebank.exception.AccountNotFoundException;
+import io.github.bahtoureoumartoure.ebank.security.AccountSecurityConfig;
 import io.github.bahtoureoumartoure.ebank.service.EBankService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(AccountGraphQLController.class)
+@Import(AccountSecurityConfig.class)
 class AccountGraphQLControllerTest {
   @Autowired private GraphQlTester graphQlTester;
   @MockitoBean private EBankService ebankService;
   @MockitoBean private CustomerLookupService customerLookupService;
+  @MockitoBean private JwtDecoder jwtDecoder;
+
+  @BeforeEach
+  void clearStartupInteractions() {
+    clearInvocations(ebankService, customerLookupService);
+  }
 
   @Test
+  @WithMockUser(roles = "USER")
   void returnsCustomerEnrichedAccountWithExactMoneyValues() {
     when(ebankService.getAccountById("account-1"))
         .thenReturn(
@@ -67,6 +81,7 @@ class AccountGraphQLControllerTest {
   }
 
   @Test
+  @WithMockUser(roles = "USER")
   void returnsAllAccountsAsGraphQLDtos() {
     when(ebankService.getAllAccounts())
         .thenReturn(
@@ -92,6 +107,7 @@ class AccountGraphQLControllerTest {
   }
 
   @Test
+  @WithMockUser(roles = "ADMIN")
   void creditMutationPreservesDecimalScale() {
     when(ebankService.credit("account-1", new BigDecimal("10.2500")))
         .thenReturn(
@@ -128,6 +144,7 @@ class AccountGraphQLControllerTest {
   }
 
   @Test
+  @WithMockUser(roles = "ADMIN")
   void debitMutationPreservesDecimalScale() {
     when(ebankService.debit("account-1", new BigDecimal("0.0100")))
         .thenReturn(
@@ -160,6 +177,7 @@ class AccountGraphQLControllerTest {
   }
 
   @Test
+  @WithMockUser(roles = "ADMIN")
   void rejectsNonDecimalMutationAmounts() {
     var response =
         graphQlTester
@@ -173,6 +191,7 @@ class AccountGraphQLControllerTest {
   }
 
   @Test
+  @WithMockUser(roles = "USER")
   void mapsMissingAccountToNotFoundGraphQLError() {
     when(ebankService.getAccountById("missing"))
         .thenThrow(new AccountNotFoundException("Account not found"));
@@ -183,5 +202,19 @@ class AccountGraphQLControllerTest {
     response
         .errors()
         .satisfy(errors -> assertEquals(ErrorType.NOT_FOUND, errors.get(0).getErrorType()));
+  }
+
+  @Test
+  @WithMockUser(roles = "USER")
+  void forbidsCreditMutationForUserRole() {
+    var response =
+        graphQlTester
+            .document("mutation { credit(accountId: \"account-1\", amount: \"10.00\") { id } }")
+            .execute();
+
+    response
+        .errors()
+        .satisfy(errors -> assertEquals(ErrorType.FORBIDDEN, errors.get(0).getErrorType()));
+    verifyNoInteractions(ebankService);
   }
 }

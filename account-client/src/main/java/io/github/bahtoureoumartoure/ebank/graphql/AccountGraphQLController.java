@@ -22,6 +22,9 @@ import org.springframework.graphql.data.method.annotation.GraphQlExceptionHandle
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.execution.ErrorType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Controller;
 
 @Controller
@@ -36,25 +39,42 @@ public class AccountGraphQLController {
   }
 
   @QueryMapping
+  // Autorise la consultation des comptes aux rôles USER et ADMIN.
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public List<AccountGraphQLResponse> getAllAccounts() {
     return ebankService.getAllAccounts().stream().map(this::toResponse).toList();
   }
 
   @QueryMapping
+  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public AccountGraphQLResponse getAccountById(@Argument("id") String accountId) {
     return toResponse(ebankService.getAccountById(accountId));
   }
 
   @MutationMapping
+  // Réserve les mutations de solde au rôle ADMIN.
+  @PreAuthorize("hasRole('ADMIN')")
   public AccountTransactionGraphQLResponse credit(
       @Argument("accountId") String accountId, @Argument("amount") String amount) {
     return AccountDtoMapper.toGraphQLResponse(ebankService.credit(accountId, parseAmount(amount)));
   }
 
   @MutationMapping
+  @PreAuthorize("hasRole('ADMIN')")
   public AccountTransactionGraphQLResponse debit(
       @Argument("accountId") String accountId, @Argument("amount") String amount) {
     return AccountDtoMapper.toGraphQLResponse(ebankService.debit(accountId, parseAmount(amount)));
+  }
+
+  @GraphQlExceptionHandler
+  public GraphQLError handleAccessDenied(AccessDeniedException exception) {
+    // Traduit l'échec de @PreAuthorize en erreur GraphQL FORBIDDEN standard.
+    return error(ErrorType.FORBIDDEN, "Access denied");
+  }
+
+  @GraphQlExceptionHandler
+  public GraphQLError handleAuthentication(AuthenticationException exception) {
+    return error(ErrorType.UNAUTHORIZED, "Authentication required");
   }
 
   @GraphQlExceptionHandler
