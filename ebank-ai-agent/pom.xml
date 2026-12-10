@@ -28,7 +28,7 @@
     </scm>
     <properties>
         <spring-boot.version>4.1.3</spring-boot.version>
-        <spring-ai.version>2.0.3</spring-ai.version>
+        <spring-ai.version>2.1.0</spring-ai.version>
         <spring-cloud.version>2025.1.5</spring-cloud.version>
     </properties>
     <dependencies>
@@ -39,6 +39,14 @@
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-mcp-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-session</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-session-advisor</artifactId>
         </dependency>
         <dependency>
             <groupId>com.zgamelogic</groupId>
