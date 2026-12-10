@@ -1,0 +1,51 @@
+# Agent bancaire
+
+## Rôle et mémoire
+
+`ebank-ai-agent` répond en français et utilise les tools MCP account et customer pour consulter
+les données. Le prompt système versionné se trouve dans
+`ebank-ai-agent/src/main/resources/prompts/system.st`; il n'est pas enregistré dans l'historique.
+Spring AI 2.1 `SessionAdvisors` associe chaque échange à son `conversationId`. Le dépôt de sessions
+est en mémoire : les conversations et les demandes de confirmation disparaissent au redémarrage.
+
+## Connexions et configuration
+
+Le client MCP utilise les connexions `account-mcp` (`ACCOUNT_MCP_URL`, défaut
+`http://localhost:8081`) et `customer-mcp` (`CUSTOMER_MCP_URL`, défaut
+`http://localhost:8082`), toutes deux sur `/mcp`. Le modèle Groq est configuré avec
+`GROQ_API_KEY`; le délai d'attente LLM est de 30 secondes. Discord utilise `DISCORD_TOKEN`.
+Les secrets sont fournis par l'environnement, jamais par les fichiers suivis.
+
+## Confirmation des tools
+
+Les tools de lecture connus sont exécutés normalement. Les tools d'écriture et tout nouveau tool
+inconnu exigent une confirmation. `GET /chat?query=...&conversationId=...` retourne les appels
+à valider et un `confirmationId`; aucun tool d'écriture ne s'exécute à cette étape. Envoyer ensuite
+`POST /chat/confirm` avec le même `conversationId`, le `confirmationId` et `approved: true` pour
+autoriser la requête, ou `approved: false` pour la refuser. Les identifiants sont vérifiés côté
+serveur, consommés une seule fois et expirent après 15 minutes. Une conversation ayant une demande
+en attente ne peut pas recevoir un nouveau message avant sa résolution.
+
+**Limite actuelle :** ces routes ne sont pas encore protégées par Keycloak. Jusqu'à l'étape sécurité,
+ne pas exposer l'agent ni l'endpoint de confirmation à un réseau non fiable. L'intégration native
+de l'approbation Discord sera traitée dans l'étape Discord.
+Les requêtes chat acceptent au plus 4 000 caractères et les identifiants de conversation au plus
+128 caractères (`A-Z`, `a-z`, chiffres, `.`, `_`, `:` et `-`).
+
+## Checklist de test manuel
+
+1. Démarrer account-service et customer-service avec leurs serveurs MCP, puis lancer
+   `mvn -pl ebank-ai-agent spring-boot:run`.
+2. Consulter des données :
+   `GET http://localhost:8083/chat?query=Liste%20mes%20comptes&conversationId=demo-1`.
+   Vérifier que la réponse provient des tools et qu'une seconde question avec `demo-1` conserve le
+   contexte; `demo-2` doit rester indépendant.
+3. Demander un crédit ou un débit. Vérifier la réponse `confirmationRequired: true`, les paramètres
+   présentés et l'absence de changement de solde avant confirmation.
+4. Refuser avec
+   `POST http://localhost:8083/chat/confirm` et le JSON
+   `{"conversationId":"demo-1","confirmationId":"<id-retourné>","approved":false}`; le solde ne doit
+   pas changer. Refaire une demande et l'approuver avec `approved: true`; l'opération ne doit se
+   produire qu'une fois.
+5. Redémarrer l'agent et vérifier que les sessions en mémoire sont perdues. Les tests automatisés
+   mockent le modèle et les tools et n'appellent ni Groq ni les services MCP.

@@ -1,6 +1,7 @@
 package io.github.bahtoureoumartoure.ebank.domain;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.*;
 
@@ -16,7 +17,9 @@ public class AccountTransaction {
   private Long id;
 
   private LocalDateTime transactionDate;
-  private double amount;
+
+  @Column(nullable = false, precision = 19, scale = 4)
+  private BigDecimal amount;
 
   @Enumerated(EnumType.STRING)
   private TransactionType type;
