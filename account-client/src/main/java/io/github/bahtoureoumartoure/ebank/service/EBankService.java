@@ -1,6 +1,7 @@
 package io.github.bahtoureoumartoure.ebank.service;
 
 import io.github.bahtoureoumartoure.ebank.domain.*;
+import io.github.bahtoureoumartoure.ebank.event.TransactionCreatedEvent;
 import io.github.bahtoureoumartoure.ebank.exception.AccountNotActiveException;
 import io.github.bahtoureoumartoure.ebank.exception.AccountNotFoundException;
 import io.github.bahtoureoumartoure.ebank.exception.InsufficientBalanceException;
@@ -18,6 +19,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
@@ -27,11 +30,21 @@ public class EBankService {
 
   private final AccountRepository accountRepository;
   private final TransactionRepository accountTransactionRepository;
+  private final ApplicationEventPublisher eventPublisher;
 
   public EBankService(
       AccountRepository accountRepository, TransactionRepository accountTransactionRepository) {
+    this(accountRepository, accountTransactionRepository, event -> {});
+  }
+
+  @Autowired
+  public EBankService(
+      AccountRepository accountRepository,
+      TransactionRepository accountTransactionRepository,
+      ApplicationEventPublisher eventPublisher) {
     this.accountRepository = accountRepository;
     this.accountTransactionRepository = accountTransactionRepository;
+    this.eventPublisher = eventPublisher;
   }
 
   public Account getAccountById(String accountId) throws AccountNotFoundException {
@@ -231,6 +244,8 @@ public class EBankService {
             .build();
     AccountTransaction saved = accountTransactionRepository.save(accountTransaction);
     audit(actorId, "CREDIT", savedAccount.getId(), amount);
+    // Publie l'événement applicatif pris en charge après le commit SQL par Kafka.
+    eventPublisher.publishEvent(TransactionCreatedEvent.from(saved, savedAccount, actorId));
     return saved;
   }
 
@@ -253,6 +268,7 @@ public class EBankService {
             .build();
     AccountTransaction saved = accountTransactionRepository.save(accountTransaction);
     audit(actorId, "DEBIT", savedAccount.getId(), amount);
+    eventPublisher.publishEvent(TransactionCreatedEvent.from(saved, savedAccount, actorId));
     return saved;
   }
 
