@@ -1,0 +1,119 @@
+<div class="page-shell">
+  <header class="page-header">
+    <div>
+      <p class="page-eyebrow">
+        <a routerLink="/accounts">Mes comptes</a> /
+        <a [routerLink]="['/accounts', id()]">Détail</a> / Opération
+      </p>
+      <h1 class="page-title">Exécuter une opération</h1>
+      <p class="page-subtitle mono">{{ id() }}</p>
+    </div>
+    <a class="btn btn-secondary" [routerLink]="['/accounts', id()]">Retour au compte</a>
+  </header>
+
+  <app-error-message [error]="error()" />
+
+  @if (account(); as current) {
+    <section class="card balance-banner">
+      <div>
+        <span class="banner-label">Solde actuel ({{ current.type }})</span>
+        <strong class="banner-value num">{{ current.balance | money: current.currency }}</strong>
+      </div>
+      <span [class]="current.status === 'ACTIVATED' ? 'badge badge-active' : 'badge badge-pending'">
+        {{ current.status }}
+      </span>
+    </section>
+
+    @if (current.status !== 'ACTIVATED') {
+      <section class="notice notice-warning status-warning">
+        <strong>Compte non activé</strong>
+        <p class="warning-text">
+          Seuls les comptes au statut <span class="mono">ACTIVATED</span> acceptent des opérations.
+        </p>
+      </section>
+    }
+  }
+
+  <section class="card form-card">
+    <form [formGroup]="form" (ngSubmit)="requestConfirmation()">
+      <div class="form-field">
+        <label for="operationType">Type d'opération</label>
+        <select id="operationType" class="form-control" formControlName="operationType">
+          <option value="CREDIT">Crédit (dépôt)</option>
+          <option value="DEBIT">Débit (retrait)</option>
+          <option value="TRANSFER">Virement vers un autre compte</option>
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="amount">Montant ({{ account()?.currency ?? 'MAD' }})</label>
+        <input
+          id="amount"
+          type="number"
+          step="0.01"
+          min="0.01"
+          class="form-control num"
+          placeholder="0.00"
+          formControlName="amount"
+        />
+        @if (form.controls.amount.touched && form.controls.amount.invalid) {
+          <span class="field-error">Veuillez saisir un montant strictement supérieur à 0.</span>
+        }
+      </div>
+
+      @if (selectedType() === 'TRANSFER') {
+        <div class="form-field">
+          <label for="destinationAccountId">Identifiant du compte destinataire</label>
+          <input
+            id="destinationAccountId"
+            type="text"
+            class="form-control mono"
+            placeholder="UUID du compte bénéficiaire"
+            formControlName="destinationAccountId"
+          />
+          @if (
+            form.controls.destinationAccountId.touched && form.controls.destinationAccountId.invalid
+          ) {
+            <span class="field-error">L'identifiant du compte destinataire est requis.</span>
+          }
+          @if (otherAccounts().length > 0) {
+            <div class="quick-targets">
+              <span class="muted">Vos autres comptes actifs :</span>
+              @for (target of otherAccounts(); track target.id) {
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm mono"
+                  (click)="pickDestination(target.id)"
+                >
+                  {{ target.id }} ({{ target.currency }})
+                </button>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <div class="form-actions">
+        <a class="btn btn-secondary" [routerLink]="['/accounts', id()]">Annuler</a>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="submitting() || (account() !== null && account()!.status !== 'ACTIVATED')"
+        >
+          {{ submitting() ? 'Exécution...' : 'Vérifier et exécuter' }}
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <app-confirm-dialog
+    [open]="confirmOpen()"
+    title="Confirmer l'opération bancaire"
+    message="Vérifiez le récapitulatif avant d'envoyer l'ordre au serveur."
+    [summaryItems]="confirmSummary()"
+    confirmLabel="Confirmer l'opération"
+    [danger]="selectedType() !== 'CREDIT'"
+    (confirmed)="executeOperation()"
+    (cancelled)="confirmOpen.set(false)"
+  />
+</div>

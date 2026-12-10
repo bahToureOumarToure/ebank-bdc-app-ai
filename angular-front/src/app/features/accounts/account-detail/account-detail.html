@@ -1,0 +1,99 @@
+<div class="page-shell">
+  <header class="page-header">
+    <div>
+      <p class="page-eyebrow"><a routerLink="/accounts">Mes comptes</a> / Détail</p>
+      <h1 class="page-title">Détails du compte</h1>
+      <p class="page-subtitle mono">{{ id() }}</p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn btn-secondary" (click)="refresh()">Actualiser</button>
+      @if (account(); as current) {
+        @if (current.status === 'ACTIVATED') {
+          <a class="btn btn-emerald" [routerLink]="['/accounts', current.id, 'operation']">
+            Nouvelle opération
+          </a>
+        }
+      }
+    </div>
+  </header>
+
+  <app-error-message [error]="error()" />
+
+  @if (account(); as current) {
+    @if (current.status === 'PENDING') {
+      <section class="notice notice-warning status-notice">
+        <strong>Compte en attente d'activation</strong>
+        <p class="notice-text">
+          Un administrateur doit activer ce compte avant d'autoriser les opérations de crédit, débit
+          ou virement.
+        </p>
+      </section>
+    } @else if (current.status === 'SUSPENDED' || current.status === 'BLOCKED') {
+      <section class="notice notice-warning status-notice">
+        <strong>Compte {{ current.status }}</strong>
+        <p class="notice-text">
+          Les opérations sont actuellement suspendues pour ce compte. Contactez un administrateur.
+        </p>
+      </section>
+    }
+
+    <section class="grid-3 summary-grid">
+      <div class="card stat-card">
+        <span class="stat-label">Solde disponible</span>
+        <strong class="stat-value num">{{ current.balance | money: current.currency }}</strong>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Type & Statut</span>
+        <div class="stat-meta">
+          <span>{{ current.type }}</span>
+          <span [class]="badgeClass(current.status)">{{ current.status }}</span>
+        </div>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Ouvert le</span>
+        <strong>{{ current.createdAt | date: 'dd/MM/yyyy HH:mm' }}</strong>
+        @if (current.customer; as owner) {
+          <span class="muted">{{ owner.name }}</span>
+        }
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">Historique des opérations ({{ transactions().length }})</h2>
+      @if (transactions().length === 0) {
+        <p class="muted">Aucune opération enregistrée sur ce compte pour le moment.</p>
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Référence</th>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Montant</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (tx of transactions(); track tx.id) {
+                <tr>
+                  <td class="mono">#{{ tx.id }}</td>
+                  <td>{{ tx.transactionDate | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>
+                    <span
+                      [class]="tx.type === 'CREDIT' ? 'badge badge-active' : 'badge badge-danger'"
+                    >
+                      {{ tx.type }}
+                    </span>
+                  </td>
+                  <td class="num">
+                    <strong>{{ tx.amount | money: current.currency }}</strong>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>

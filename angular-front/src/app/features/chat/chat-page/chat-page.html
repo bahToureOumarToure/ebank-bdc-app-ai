@@ -1,0 +1,162 @@
+<div class="page-shell">
+  <header class="page-header">
+    <div>
+      <p class="page-eyebrow">Intelligence artificielle bancaire</p>
+      <h1 class="page-title">Assistant IA & Discord JDA</h1>
+      <p class="page-subtitle">
+        Interrogez vos comptes, approuvez les actions sensibles proposées et liez votre profil
+        Discord.
+      </p>
+    </div>
+  </header>
+
+  <app-error-message [error]="error()" />
+
+  <div class="chat-layout">
+    <section class="card chat-panel">
+      <div class="prompt-bar">
+        @for (prompt of quickPrompts; track prompt) {
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            [disabled]="sending()"
+            (click)="usePrompt(prompt)"
+          >
+            {{ prompt }}
+          </button>
+        }
+      </div>
+
+      <div class="message-thread" aria-live="polite">
+        @if (messages().length === 0) {
+          <div class="empty-thread">
+            <p class="muted">
+              Posez une question à votre conseiller virtuel ou cliquez sur une suggestion ci-dessus.
+            </p>
+          </div>
+        } @else {
+          @for (msg of messages(); track msg.id) {
+            <article
+              [class]="
+                msg.sender === 'user' ? 'message-bubble message-user' : 'message-bubble message-ai'
+              "
+            >
+              <header class="message-meta">
+                <strong>{{ msg.sender === 'user' ? 'Vous' : 'Assistant BDC' }}</strong>
+                <span>{{ msg.timestamp | date: 'HH:mm' }}</span>
+              </header>
+              <p class="message-text">{{ msg.text }}</p>
+
+              @if (msg.confirmationId; as confId) {
+                <div class="confirmation-card">
+                  <div class="confirmation-header">
+                    <strong>Validation humaine requise (HITL)</strong>
+                    @if (confirmationDecision(confId); as decision) {
+                      <span
+                        [class]="
+                          decision === 'approved' ? 'badge badge-active' : 'badge badge-danger'
+                        "
+                      >
+                        {{ decision === 'approved' ? 'Approuvé' : 'Refusé' }}
+                      </span>
+                    } @else {
+                      <span class="badge badge-pending">En attente</span>
+                    }
+                  </div>
+
+                  @if (msg.pendingToolCalls && msg.pendingToolCalls.length > 0) {
+                    <ul class="tool-list">
+                      @for (call of msg.pendingToolCalls; track call.key) {
+                        <li>
+                          <span class="mono">{{ call.name }}</span>
+                          <code class="tool-args">{{ call.arguments }}</code>
+                        </li>
+                      }
+                    </ul>
+                  }
+
+                  @if (!confirmationDecision(confId)) {
+                    <div class="confirmation-actions">
+                      <button
+                        type="button"
+                        class="btn btn-emerald btn-sm"
+                        [disabled]="confirmingId() === confId"
+                        (click)="resolveConfirmation(confId, true)"
+                      >
+                        {{ confirmingId() === confId ? 'Traitement...' : 'Confirmer' }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-danger btn-sm"
+                        [disabled]="confirmingId() === confId"
+                        (click)="resolveConfirmation(confId, false)"
+                      >
+                        Refuser
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </article>
+          }
+        }
+      </div>
+
+      <form class="chat-composer" [formGroup]="form" (ngSubmit)="sendMessage()">
+        <div class="composer-input">
+          <label class="sr-only" for="chatQuery">Message à l'assistant</label>
+          <input
+            id="chatQuery"
+            type="text"
+            class="form-control"
+            maxlength="4000"
+            placeholder="Posez votre question bancaire (max 4000 caractères)..."
+            formControlName="query"
+          />
+          @if (form.controls.query.touched && form.controls.query.invalid) {
+            <span class="field-error">Veuillez saisir un message (4000 caractères max).</span>
+          }
+        </div>
+        <button type="submit" class="btn btn-primary" [disabled]="sending()">
+          {{ sending() ? 'Envoi...' : 'Envoyer' }}
+        </button>
+      </form>
+    </section>
+
+    <aside class="card discord-panel">
+      <h2 class="section-title">Lier mon compte Discord</h2>
+      <p class="muted discord-desc">
+        Générez un code temporaire puis exécutez la commande ci-dessous sur le bot Discord JDA pour
+        associer votre compte bancaire.
+      </p>
+
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="generatingLink()"
+        (click)="generateDiscordCode()"
+      >
+        {{ generatingLink() ? 'Génération...' : 'Générer un code Discord' }}
+      </button>
+
+      @if (discordLink(); as link) {
+        <div class="notice notice-success link-box">
+          <span class="link-label">Commande à copier sur Discord :</span>
+          <div class="link-command">
+            <code class="mono">!link {{ link.code }}</code>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              (click)="copyDiscordCommand(link.code)"
+            >
+              Copier
+            </button>
+          </div>
+          <span class="link-expiry">
+            Expire le {{ link.expiresAt | date: 'dd/MM/yyyy HH:mm:ss' }}
+          </span>
+        </div>
+      }
+    </aside>
+  </div>
+</div>

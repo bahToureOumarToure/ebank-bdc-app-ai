@@ -1,0 +1,48 @@
+<div class="page-shell onboarding-shell">
+  <section class="card onboarding-card">
+    <p class="page-eyebrow">Première connexion</p>
+    <h1 class="page-title">Finaliser votre profil client</h1>
+    <p class="page-subtitle">
+      Votre profil métier est automatiquement associé à votre identifiant Keycloak (claim
+      <span class="mono">sub</span>).
+    </p>
+
+    <app-error-message [error]="error()" />
+
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <div class="form-field">
+        <label for="onboard-name">Nom complet</label>
+        <input id="onboard-name" class="form-control" type="text" formControlName="name" />
+        @if (form.controls.name.touched && form.controls.name.errors) {
+          <span class="field-error">Le nom est requis (100 caractères maximum).</span>
+        }
+      </div>
+
+      <div class="form-field">
+        <label for="onboard-email">Adresse e-mail</label>
+        <input id="onboard-email" class="form-control" type="email" formControlName="email" />
+        @if (form.controls.email.touched && form.controls.email.errors) {
+          <span class="field-error">Veuillez saisir une adresse e-mail valide.</span>
+        }
+      </div>
+
+      <div class="form-field">
+        <label for="onboard-phone">Téléphone (optionnel)</label>
+        <input
+          id="onboard-phone"
+          class="form-control"
+          type="tel"
+          formControlName="phone"
+          placeholder="+212600000001"
+        />
+        @if (form.controls.phone.touched && form.controls.phone.errors) {
+          <span class="field-error">32 caractères maximum.</span>
+        }
+      </div>
+
+      <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+        {{ submitting() ? 'Enregistrement…' : 'Enregistrer mon profil client' }}
+      </button>
+    </form>
+  </section>
+</div>

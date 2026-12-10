@@ -1,0 +1,225 @@
+<div class="page-shell">
+  <header class="page-header">
+    <div>
+      <p class="page-eyebrow">Administration</p>
+      <h1 class="page-title">Validation & Gestion des comptes</h1>
+      <p class="page-subtitle">
+        Activez les demandes en attente (<span class="mono">{{ pendingCount() }}</span> en attente)
+        et supervisez le cycle de vie des comptes.
+      </p>
+    </div>
+    <button type="button" class="btn btn-secondary" (click)="loadData()">Actualiser</button>
+  </header>
+
+  <app-error-message [error]="error()" />
+
+  <div class="stack-layout">
+    <section class="card">
+      <h2 class="section-title">Créer un compte pour un client</h2>
+      <form [formGroup]="form" (ngSubmit)="createAccount()">
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="customerId">ID Client</label>
+            <input
+              id="customerId"
+              type="number"
+              min="1"
+              class="form-control num"
+              placeholder="Ex. 1"
+              formControlName="customerId"
+            />
+            @if (form.controls.customerId.touched && form.controls.customerId.invalid) {
+              <span class="field-error">Veuillez indiquer un identifiant client valide.</span>
+            }
+          </div>
+
+          @if (customers().length > 0) {
+            <div class="form-field">
+              <label for="customerQuickPick">Sélection rapide client</label>
+              <select
+                id="customerQuickPick"
+                class="form-control"
+                (change)="selectCustomerFromList($event)"
+              >
+                <option value="">-- Choisir un client --</option>
+                @for (customer of customers(); track customer.id) {
+                  <option [value]="customer.id">
+                    #{{ customer.id }} — {{ customer.name }} ({{ customer.email }})
+                  </option>
+                }
+              </select>
+            </div>
+          }
+
+          <div class="form-field">
+            <label for="accountType">Type de compte</label>
+            <select id="accountType" class="form-control" formControlName="accountType">
+              <option value="CURRENT_ACCOUNT">Compte courant (CURRENT_ACCOUNT)</option>
+              <option value="SAVING_ACCOUNT">Compte épargne (SAVING_ACCOUNT)</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="currency">Devise</label>
+            <select id="currency" class="form-control" formControlName="currency">
+              <option value="MAD">MAD</option>
+              <option value="EUR">EUR</option>
+              <option value="USD">USD</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="initialBalance">Solde initial</label>
+            <input
+              id="initialBalance"
+              type="number"
+              min="0"
+              step="0.01"
+              class="form-control num"
+              formControlName="initialBalance"
+            />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+            {{ submitting() ? 'Création...' : 'Créer le compte' }}
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="list-toolbar">
+        <h2 class="section-title">Comptes bancaires ({{ filteredAccounts().length }})</h2>
+        <div class="filter-pills" role="group" aria-label="Filtrer par statut">
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class]="statusFilter() === 'ALL' ? 'btn-primary' : 'btn-secondary'"
+            (click)="statusFilter.set('ALL')"
+          >
+            Tous
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class]="statusFilter() === 'PENDING' ? 'btn-primary' : 'btn-secondary'"
+            (click)="statusFilter.set('PENDING')"
+          >
+            PENDING ({{ pendingCount() }})
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class]="statusFilter() === 'ACTIVATED' ? 'btn-primary' : 'btn-secondary'"
+            (click)="statusFilter.set('ACTIVATED')"
+          >
+            ACTIVATED
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class]="statusFilter() === 'SUSPENDED' ? 'btn-primary' : 'btn-secondary'"
+            (click)="statusFilter.set('SUSPENDED')"
+          >
+            SUSPENDED
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class]="statusFilter() === 'BLOCKED' ? 'btn-primary' : 'btn-secondary'"
+            (click)="statusFilter.set('BLOCKED')"
+          >
+            BLOCKED
+          </button>
+        </div>
+      </div>
+
+      @if (filteredAccounts().length === 0) {
+        <p class="muted">Aucun compte ne correspond au filtre sélectionné.</p>
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Identifiant</th>
+                <th>Client</th>
+                <th>Type</th>
+                <th>Créé le</th>
+                <th>Solde</th>
+                <th>Statut</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (account of filteredAccounts(); track account.id) {
+                <tr>
+                  <td class="mono">{{ account.id }}</td>
+                  <td>
+                    @if (account.customer; as owner) {
+                      <strong>{{ owner.name }}</strong>
+                      <span class="muted client-id">(#{{ owner.id }})</span>
+                    } @else {
+                      <span class="mono">Client #{{ account.customerId }}</span>
+                    }
+                  </td>
+                  <td>{{ account.type }}</td>
+                  <td>{{ account.createdAt | date: 'dd/MM/yyyy' }}</td>
+                  <td class="num">
+                    <strong>{{ account.balance | money: account.currency }}</strong>
+                  </td>
+                  <td>
+                    <span [class]="badgeClass(account.status)">{{ account.status }}</span>
+                  </td>
+                  <td>
+                    <div class="row-actions">
+                      @if (account.status !== 'ACTIVATED') {
+                        <button
+                          type="button"
+                          class="btn btn-emerald btn-sm"
+                          (click)="askTransition(account, 'ACTIVATED')"
+                        >
+                          Activer
+                        </button>
+                      }
+                      @if (account.status === 'ACTIVATED') {
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm"
+                          (click)="askTransition(account, 'SUSPENDED')"
+                        >
+                          Suspendre
+                        </button>
+                      }
+                      @if (account.status !== 'BLOCKED') {
+                        <button
+                          type="button"
+                          class="btn btn-danger btn-sm"
+                          (click)="askTransition(account, 'BLOCKED')"
+                        >
+                          Bloquer
+                        </button>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  </div>
+
+  <app-confirm-dialog
+    [open]="pendingTransition() !== null"
+    title="Confirmer le changement de statut"
+    message="Cette action modifie immédiatement l'état d'autorisation du compte bancaire."
+    [summaryItems]="confirmSummary()"
+    confirmLabel="Appliquer le statut"
+    [danger]="pendingTransition()?.targetStatus === 'BLOCKED'"
+    (confirmed)="confirmStatusUpdate()"
+    (cancelled)="pendingTransition.set(null)"
+  />
+</div>

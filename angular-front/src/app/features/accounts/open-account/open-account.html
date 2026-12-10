@@ -1,0 +1,38 @@
+<div class="page-shell open-shell">
+  <section class="card open-card">
+    <p class="page-eyebrow">Self-service</p>
+    <h1 class="page-title">Ouvrir un compte bancaire</h1>
+    <p class="page-subtitle">
+      Votre demande crée un compte au statut <span class="badge badge-pending">PENDING</span> avec
+      un solde initial nul, activable ensuite par un administrateur.
+    </p>
+
+    <app-error-message [error]="error()" />
+
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <div class="form-field">
+        <label for="open-type">Type de compte</label>
+        <select id="open-type" class="form-control" formControlName="accountType">
+          <option value="CURRENT_ACCOUNT">Compte courant (CURRENT_ACCOUNT)</option>
+          <option value="SAVING_ACCOUNT">Compte épargne (SAVING_ACCOUNT)</option>
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="open-currency">Devise (code ISO 3 lettres)</label>
+        <select id="open-currency" class="form-control" formControlName="currency">
+          <option value="MAD">MAD — Dirham marocain</option>
+          <option value="EUR">EUR — Euro</option>
+          <option value="USD">USD — Dollar US</option>
+        </select>
+      </div>
+
+      <div class="form-actions">
+        <a class="btn btn-secondary" routerLink="/accounts">Annuler</a>
+        <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+          {{ submitting() ? 'Création…' : 'Soumettre la demande' }}
+        </button>
+      </div>
+    </form>
+  </section>
+</div>

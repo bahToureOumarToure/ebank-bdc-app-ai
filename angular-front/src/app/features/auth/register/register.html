@@ -1,0 +1,29 @@
+<div class="page-shell auth-shell">
+  <section class="card auth-card">
+    <p class="page-eyebrow">Nouveau client</p>
+    <h1 class="page-title">Ouvrir un accès BDC Ebank</h1>
+    <p class="page-subtitle">
+      Votre identité bancaire est créée directement auprès de Keycloak avec vérification d'e-mail.
+    </p>
+
+    <app-error-message [error]="error()" />
+
+    <ol class="steps-list">
+      <li>Création de votre identifiant de connexion sur Keycloak</li>
+      <li>Complétion de votre profil client (<span class="mono">POST /api/customers/me</span>)</li>
+      <li>Demande d'ouverture de compte (<span class="mono">PENDING</span> → validation admin)</li>
+    </ol>
+
+    <div class="auth-actions">
+      <button
+        type="button"
+        class="btn btn-emerald"
+        [disabled]="busy()"
+        (click)="startRegistration()"
+      >
+        {{ busy() ? 'Redirection vers Keycloak…' : 'Créer mon compte sur Keycloak' }}
+      </button>
+      <a class="btn btn-secondary" routerLink="/login">Déjà inscrit ? Se connecter</a>
+    </div>
+  </section>
+</div>

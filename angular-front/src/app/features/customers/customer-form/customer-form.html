@@ -1,0 +1,42 @@
+<section class="card">
+  <h2 class="section-title">Nouveau client (Administration)</h2>
+  <app-error-message [error]="error()" />
+
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <div class="form-grid">
+      <div class="form-field">
+        <label for="customerName">Nom complet</label>
+        <input
+          id="customerName"
+          type="text"
+          class="form-control"
+          placeholder="Ex. Nadia El Amrani"
+          formControlName="name"
+        />
+        @if (form.controls.name.touched && form.controls.name.invalid) {
+          <span class="field-error">Le nom complet est requis (2 caractères minimum).</span>
+        }
+      </div>
+
+      <div class="form-field">
+        <label for="customerEmail">Adresse email</label>
+        <input
+          id="customerEmail"
+          type="email"
+          class="form-control"
+          placeholder="nadia@ebank.local"
+          formControlName="email"
+        />
+        @if (form.controls.email.touched && form.controls.email.invalid) {
+          <span class="field-error">Veuillez saisir une adresse email valide.</span>
+        }
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+        {{ submitting() ? 'Création...' : 'Créer le client' }}
+      </button>
+    </div>
+  </form>
+</section>

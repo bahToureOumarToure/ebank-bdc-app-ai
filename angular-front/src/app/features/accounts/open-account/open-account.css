@@ -1,0 +1,16 @@
+.open-shell {
+  display: flex;
+  justify-content: center;
+}
+
+.open-card {
+  width: 100%;
+  max-width: 540px;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}

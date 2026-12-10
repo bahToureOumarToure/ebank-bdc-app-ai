@@ -1,52 +1,58 @@
-<nav class="navbar navbar-expand-lg navbar-light bg-light">
-  <div class="container-fluid">
-    <a class="navbar-brand" href="#">Navbar</a>
-    <button
-      class="navbar-toggler"
-      type="button"
-      data-bs-toggle="collapse"
-      data-bs-target="#navbarSupportedContent"
-      aria-controls="navbarSupportedContent"
-      aria-expanded="false"
-      aria-label="Toggle navigation"
-    >
-      <span class="navbar-toggler-icon"></span>
-    </button>
-    <div class="collapse navbar-collapse" id="navbarSupportedContent">
-      <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-        <li class="nav-item">
-          <a class="nav-link active" aria-current="page" href="#">Home</a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" routerLink="/accounts">Accounts</a>
-        </li>
-        <li class="nav-item dropdown">
-          <a
-            class="nav-link dropdown-toggle"
-            href="#"
-            id="navbarDropdown"
-            role="button"
-            data-bs-toggle="dropdown"
-            aria-expanded="false"
-          >
-            Dropdown
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" routerLink="/accounts">
+      <span class="brand-mark">BDC</span>
+      <span class="brand-name">Ebank</span>
+    </a>
+
+    <nav class="nav-links" aria-label="Navigation principale">
+      @if (auth.isAuthenticated()) {
+        <a
+          class="nav-link"
+          routerLink="/accounts"
+          routerLinkActive="nav-active"
+          [routerLinkActiveOptions]="{ exact: true }"
+        >
+          Mes comptes
+        </a>
+        <a class="nav-link" routerLink="/accounts/open" routerLinkActive="nav-active">
+          Ouvrir un compte
+        </a>
+        <a class="nav-link" routerLink="/chat" routerLinkActive="nav-active">Assistant IA</a>
+        @if (auth.isAdmin()) {
+          <a class="nav-link" routerLink="/admin/customers" routerLinkActive="nav-active">
+            Admin Clients
           </a>
-          <ul class="dropdown-menu" aria-labelledby="navbarDropdown">
-            <li><a class="dropdown-item" href="#">Action</a></li>
-            <li><a class="dropdown-item" href="#">Another action</a></li>
-            <li><hr class="dropdown-divider" /></li>
-            <li><a class="dropdown-item" href="#">Something else here</a></li>
-          </ul>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link disabled" href="#" tabindex="-1" aria-disabled="true">Disabled</a>
-        </li>
-      </ul>
-      <form class="d-flex">
-        <input class="form-control me-2" type="search" placeholder="Search" aria-label="Search" />
-        <button class="btn btn-outline-success" type="submit">Search</button>
-      </form>
-    </div>
+          <a class="nav-link" routerLink="/admin/accounts" routerLinkActive="nav-active">
+            Admin Comptes
+          </a>
+        }
+      } @else {
+        <a class="nav-link" routerLink="/login" routerLinkActive="nav-active">Connexion</a>
+        <a class="nav-link" routerLink="/register" routerLinkActive="nav-active">Inscription</a>
+      }
+    </nav>
+
+    @if (auth.isAuthenticated()) {
+      <div class="user-controls">
+        @if (auth.user(); as currentUser) {
+          <span class="user-chip">
+            <span>{{ currentUser.username }}</span>
+            @if (auth.isAdmin()) {
+              <span class="role-tag">ADMIN</span>
+            }
+          </span>
+        }
+        <button type="button" class="btn-logout" (click)="auth.logout()">Déconnexion</button>
+      </div>
+    }
   </div>
-</nav>
-<router-outlet> </router-outlet>
+</header>
+
+<app-loader />
+
+<main class="app-main">
+  <router-outlet />
+</main>
+
+<app-toast-container />

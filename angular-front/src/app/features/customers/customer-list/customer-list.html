@@ -1,0 +1,61 @@
+<div class="page-shell">
+  <header class="page-header">
+    <div>
+      <p class="page-eyebrow">Administration</p>
+      <h1 class="page-title">Gestion des clients</h1>
+      <p class="page-subtitle">
+        Consultez les profils clients enregistrés et créez de nouveaux dossiers clients.
+      </p>
+    </div>
+    <button type="button" class="btn btn-secondary" (click)="loadCustomers()">Actualiser</button>
+  </header>
+
+  <app-error-message [error]="error()" />
+
+  <div class="stack-layout">
+    <app-customer-form (created)="onCustomerCreated($event)" />
+
+    <section class="card">
+      <div class="table-header">
+        <h2 class="section-title">Clients enregistrés ({{ customers().length }})</h2>
+      </div>
+
+      @if (customers().length === 0) {
+        <p class="muted">Aucun client enregistré pour le moment.</p>
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nom</th>
+                <th>Email</th>
+                <th>Téléphone</th>
+                <th>Identité IAM</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (customer of customers(); track customer.id) {
+                <tr>
+                  <td class="mono">#{{ customer.id }}</td>
+                  <td>
+                    <strong>{{ customer.name }}</strong>
+                  </td>
+                  <td>{{ customer.email }}</td>
+                  <td>{{ customer.phone || '—' }}</td>
+                  <td>
+                    @if (customer.userId) {
+                      <span class="badge badge-active" [title]="customer.userId">Lié</span>
+                    } @else {
+                      <span class="badge badge-neutral">Non lié</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  </div>
+</div>
