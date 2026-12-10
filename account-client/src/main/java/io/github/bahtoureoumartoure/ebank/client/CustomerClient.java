@@ -9,4 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 public interface CustomerClient {
   @GetMapping("/api/customers/{id}")
   AccountCustomerResponse getCustomerById(@PathVariable("id") Long id);
+
+  @GetMapping("/api/customers/me")
+  AccountCustomerResponse getMyCustomer();
 }

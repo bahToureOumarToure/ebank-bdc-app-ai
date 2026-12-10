@@ -1,10 +1,12 @@
 package io.github.bahtoureoumartoure.ebank.rest;
 
+import io.github.bahtoureoumartoure.ebank.exception.AccountNotActiveException;
 import io.github.bahtoureoumartoure.ebank.exception.AccountNotFoundException;
 import io.github.bahtoureoumartoure.ebank.exception.CustomerNotFoundException;
 import io.github.bahtoureoumartoure.ebank.exception.CustomerServiceUnavailableException;
 import io.github.bahtoureoumartoure.ebank.exception.InsufficientBalanceException;
 import io.github.bahtoureoumartoure.ebank.exception.InvalidCustomerIdException;
+import io.github.bahtoureoumartoure.ebank.exception.InvalidTransferException;
 import io.github.bahtoureoumartoure.ebank.exception.NegativeAmountException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
@@ -48,6 +50,12 @@ public class ApiExceptionHandler {
     return problem(HttpStatus.BAD_REQUEST, "Invalid customer id", exception.getMessage(), request);
   }
 
+  @ExceptionHandler(InvalidTransferException.class)
+  public ProblemDetail handleInvalidTransfer(
+      InvalidTransferException exception, HttpServletRequest request) {
+    return problem(HttpStatus.BAD_REQUEST, "Invalid transfer", exception.getMessage(), request);
+  }
+
   @ExceptionHandler(CustomerServiceUnavailableException.class)
   public ProblemDetail handleCustomerServiceUnavailable(
       CustomerServiceUnavailableException exception, HttpServletRequest request) {
@@ -56,6 +64,13 @@ public class ApiExceptionHandler {
         "Customer service unavailable",
         exception.getMessage(),
         request);
+  }
+
+  @ExceptionHandler(AccountNotActiveException.class)
+  public ProblemDetail handleAccountNotActive(
+      AccountNotActiveException exception, HttpServletRequest request) {
+    return problem(
+        HttpStatus.UNPROCESSABLE_ENTITY, "Account not active", exception.getMessage(), request);
   }
 
   @ExceptionHandler(InsufficientBalanceException.class)

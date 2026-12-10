@@ -61,4 +61,24 @@ class CustomerLookupServiceTest {
         CustomerNotFoundException.class, () -> customerLookupService.requireCustomer(404L));
     assertThrows(InvalidCustomerIdException.class, () -> customerLookupService.requireCustomer(0L));
   }
+
+  @Test
+  void resolvesCurrentCustomerFromMeEndpointAndMapsNotFound() {
+    AccountCustomerResponse customer =
+        new AccountCustomerResponse(42L, "Amina", "amina@example.com");
+    when(customerClient.getMyCustomer()).thenReturn(customer);
+    assertEquals(customer, customerLookupService.requireCurrentCustomer());
+
+    Request request =
+        Request.create(
+            Request.HttpMethod.GET,
+            "http://localhost/api/customers/me",
+            Map.of(),
+            null,
+            StandardCharsets.UTF_8);
+    when(customerClient.getMyCustomer())
+        .thenThrow(new FeignException.NotFound("not found", request, null, Map.of()));
+    assertThrows(
+        CustomerNotFoundException.class, () -> customerLookupService.requireCurrentCustomer());
+  }
 }

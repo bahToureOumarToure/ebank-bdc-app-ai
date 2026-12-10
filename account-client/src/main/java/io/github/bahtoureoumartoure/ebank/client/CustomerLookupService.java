@@ -40,6 +40,16 @@ public class CustomerLookupService {
     }
   }
 
+  public AccountCustomerResponse requireCurrentCustomer() {
+    try {
+      return customerClient.getMyCustomer();
+    } catch (FeignException.NotFound exception) {
+      throw new CustomerNotFoundException();
+    } catch (FeignException exception) {
+      throw new CustomerServiceUnavailableException(exception);
+    }
+  }
+
   private AccountCustomerResponse unknownCustomer(Long customerId, Throwable exception) {
     logger.warn("Customer lookup failed; returning an unknown customer", exception);
     return new AccountCustomerResponse(customerId, "Unknown customer", null);

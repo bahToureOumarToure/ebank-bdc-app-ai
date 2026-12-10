@@ -26,6 +26,7 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -46,19 +47,19 @@ class AccountGraphQLControllerTest {
   @Test
   @WithMockUser(roles = "USER")
   void returnsCustomerEnrichedAccountWithExactMoneyValues() {
-    when(ebankService.getAccountById("account-1"))
+    when(customerLookupService.requireCurrentCustomer())
+        .thenReturn(new AccountCustomerResponse(7L, "Amina", "amina@example.com"));
+    when(ebankService.getOwnedAccount("account-1", 7L))
         .thenReturn(
             Account.builder()
                 .id("account-1")
                 .createdAt(LocalDateTime.parse("2026-01-02T03:04:05"))
                 .balance(new BigDecimal("12.5000"))
                 .type(AccountType.CURRENT_ACCOUNT)
-                .status(AccountStatus.CREATED)
+                .status(AccountStatus.ACTIVATED)
                 .currency("MAD")
                 .customerId(7L)
                 .build());
-    when(customerLookupService.findCustomerForRead(7L))
-        .thenReturn(new AccountCustomerResponse(7L, "Amina", "amina@example.com"));
 
     var response =
         graphQlTester
@@ -82,6 +83,28 @@ class AccountGraphQLControllerTest {
 
   @Test
   @WithMockUser(roles = "USER")
+  void forbidsUserRoleFromAccessingForeignAccountOrAllAccounts() {
+    when(customerLookupService.requireCurrentCustomer())
+        .thenReturn(new AccountCustomerResponse(7L, "Amina", "amina@example.com"));
+    when(ebankService.getOwnedAccount("foreign-account", 7L))
+        .thenThrow(
+            new AccessDeniedException("Account does not belong to the authenticated customer"));
+
+    graphQlTester
+        .document("query { getAccountById(id: \"foreign-account\") { id } }")
+        .execute()
+        .errors()
+        .satisfy(errors -> assertEquals(ErrorType.FORBIDDEN, errors.get(0).getErrorType()));
+
+    graphQlTester
+        .document("query { getAllAccounts { id } }")
+        .execute()
+        .errors()
+        .satisfy(errors -> assertEquals(ErrorType.FORBIDDEN, errors.get(0).getErrorType()));
+  }
+
+  @Test
+  @WithMockUser(roles = "ADMIN")
   void returnsAllAccountsAsGraphQLDtos() {
     when(ebankService.getAllAccounts())
         .thenReturn(
@@ -91,7 +114,7 @@ class AccountGraphQLControllerTest {
                     .createdAt(LocalDateTime.parse("2026-01-02T03:04:05"))
                     .balance(new BigDecimal("12.5000"))
                     .type(AccountType.CURRENT_ACCOUNT)
-                    .status(AccountStatus.CREATED)
+                    .status(AccountStatus.ACTIVATED)
                     .currency("MAD")
                     .customerId(7L)
                     .build()));
@@ -193,7 +216,9 @@ class AccountGraphQLControllerTest {
   @Test
   @WithMockUser(roles = "USER")
   void mapsMissingAccountToNotFoundGraphQLError() {
-    when(ebankService.getAccountById("missing"))
+    when(customerLookupService.requireCurrentCustomer())
+        .thenReturn(new AccountCustomerResponse(7L, "Amina", "amina@example.com"));
+    when(ebankService.getOwnedAccount("missing", 7L))
         .thenThrow(new AccountNotFoundException("Account not found"));
 
     var response =

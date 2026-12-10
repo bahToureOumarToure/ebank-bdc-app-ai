@@ -41,8 +41,10 @@ enum AccountType {
 }
 
 enum AccountStatus {
+  PENDING
   CREATED
   ACTIVATED
+  SUSPENDED
   BLOCKED
 }
 

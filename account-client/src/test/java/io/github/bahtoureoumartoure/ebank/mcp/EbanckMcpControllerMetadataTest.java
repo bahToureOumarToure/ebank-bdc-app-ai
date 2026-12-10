@@ -15,13 +15,19 @@ import org.springframework.ai.mcp.annotation.McpTool;
 class EbanckMcpControllerMetadataTest {
   @Test
   void declaresRequiredArgumentsAndReadOnlyHintsForReadTools() {
-    Set<String> readOnlyTools = Set.of("getAccountById", "getAllAccounts");
+    Set<String> readOnlyTools =
+        Set.of(
+            "getAccountById",
+            "getAllAccounts",
+            "getMyAccounts",
+            "getMyAccountById",
+            "getMyAccountTransactions");
     Method[] tools =
         Arrays.stream(EBanckMcpController.class.getDeclaredMethods())
             .filter(method -> method.isAnnotationPresent(McpTool.class))
             .toArray(Method[]::new);
 
-    assertEquals(5, tools.length);
+    assertEquals(12, tools.length);
     for (Method method : tools) {
       McpTool tool = method.getAnnotation(McpTool.class);
       assertFalse(tool.description().isBlank());

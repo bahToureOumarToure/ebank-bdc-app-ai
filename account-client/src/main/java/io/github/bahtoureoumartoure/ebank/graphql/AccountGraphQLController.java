@@ -8,12 +8,14 @@ import io.github.bahtoureoumartoure.ebank.dto.AccountCustomerResponse;
 import io.github.bahtoureoumartoure.ebank.dto.AccountDtoMapper;
 import io.github.bahtoureoumartoure.ebank.dto.AccountGraphQLResponse;
 import io.github.bahtoureoumartoure.ebank.dto.AccountTransactionGraphQLResponse;
+import io.github.bahtoureoumartoure.ebank.exception.AccountNotActiveException;
 import io.github.bahtoureoumartoure.ebank.exception.AccountNotFoundException;
 import io.github.bahtoureoumartoure.ebank.exception.CustomerNotFoundException;
 import io.github.bahtoureoumartoure.ebank.exception.CustomerServiceUnavailableException;
 import io.github.bahtoureoumartoure.ebank.exception.InsufficientBalanceException;
 import io.github.bahtoureoumartoure.ebank.exception.InvalidCustomerIdException;
 import io.github.bahtoureoumartoure.ebank.exception.NegativeAmountException;
+import io.github.bahtoureoumartoure.ebank.security.CurrentUserIdentity;
 import io.github.bahtoureoumartoure.ebank.service.EBankService;
 import java.math.BigDecimal;
 import java.util.List;
@@ -24,7 +26,9 @@ import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 
 @Controller
@@ -39,8 +43,8 @@ public class AccountGraphQLController {
   }
 
   @QueryMapping
-  // Autorise la consultation des comptes aux rôles USER et ADMIN.
-  @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
+  // Réserve la liste globale de tous les comptes au rôle ADMIN.
+  @PreAuthorize("hasRole('ADMIN')")
   public List<AccountGraphQLResponse> getAllAccounts() {
     return ebankService.getAllAccounts().stream().map(this::toResponse).toList();
   }
@@ -48,7 +52,13 @@ public class AccountGraphQLController {
   @QueryMapping
   @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
   public AccountGraphQLResponse getAccountById(@Argument("id") String accountId) {
-    return toResponse(ebankService.getAccountById(accountId));
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (CurrentUserIdentity.isAdmin(authentication)) {
+      return toResponse(ebankService.getAccountById(accountId));
+    }
+    AccountCustomerResponse current = customerLookupService.requireCurrentCustomer();
+    return AccountDtoMapper.toGraphQLResponse(
+        ebankService.getOwnedAccount(accountId, current.id()), current);
   }
 
   @MutationMapping
@@ -68,7 +78,7 @@ public class AccountGraphQLController {
 
   @GraphQlExceptionHandler
   public GraphQLError handleAccessDenied(AccessDeniedException exception) {
-    // Traduit l'échec de @PreAuthorize en erreur GraphQL FORBIDDEN standard.
+    // Traduit l'échec de @PreAuthorize ou de propriété en erreur GraphQL FORBIDDEN standard.
     return error(ErrorType.FORBIDDEN, "Access denied");
   }
 
@@ -80,6 +90,11 @@ public class AccountGraphQLController {
   @GraphQlExceptionHandler
   public GraphQLError handleAccountNotFound(AccountNotFoundException exception) {
     return error(ErrorType.NOT_FOUND, exception.getMessage());
+  }
+
+  @GraphQlExceptionHandler
+  public GraphQLError handleAccountNotActive(AccountNotActiveException exception) {
+    return error(ErrorType.BAD_REQUEST, exception.getMessage());
   }
 
   @GraphQlExceptionHandler
