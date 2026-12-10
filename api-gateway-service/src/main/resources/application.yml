@@ -7,6 +7,12 @@ spring:
   config:
     # Charge la configuration depuis config-service sans bloquer le démarrage s'il est absent.
     import: optional:configserver:http://localhost:8889
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Émetteur OIDC Keycloak utilisé par la gateway pour valider les JWT entrants.
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/ebank}
   cloud:
     discovery:
       # Conserve le routage dynamique par découverte Eureka en complément des routes nommées.
