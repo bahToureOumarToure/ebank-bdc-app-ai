@@ -17,19 +17,27 @@ public class CustomerMcpService {
     this.customerService = customerService;
   }
 
-  @McpTool(description = "Get all customers")
+  @McpTool(
+      title = "List customers",
+      description = "Returns all customers without changing customer data.",
+      annotations = @McpTool.McpAnnotations(readOnlyHint = true))
   public List<CustomerResponse> getAllCustomers() {
     return customerService.getAllCustomers().stream().map(CustomerDtoMapper::toResponse).toList();
   }
 
-  @McpTool(description = "Get customer by id")
-  public CustomerResponse getCustomerById(@McpArg(description = "Customer id") Long id) {
+  @McpTool(
+      title = "Get customer by ID",
+      description = "Returns a customer by ID without changing customer data.",
+      annotations = @McpTool.McpAnnotations(readOnlyHint = true))
+  public CustomerResponse getCustomerById(
+      @McpArg(name = "id", description = "The customer ID to retrieve.", required = true) Long id) {
     return CustomerDtoMapper.toResponse(customerService.getCustomerById(id));
   }
 
-  @McpTool(description = "Create customer")
+  @McpTool(title = "Create customer", description = "Creates a customer from the supplied details.")
   public CustomerResponse createCustomer(
-      @McpArg(description = "Customer details") CreateCustomerRequest request) {
+      @McpArg(name = "customer", description = "The customer's name and email.", required = true)
+          CreateCustomerRequest request) {
     return CustomerDtoMapper.toResponse(customerService.createCustomer(request));
   }
 }
