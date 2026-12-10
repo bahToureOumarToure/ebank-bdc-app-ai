@@ -1,0 +1,10 @@
+.callback-shell {
+  display: flex;
+  justify-content: center;
+  padding-top: 3rem;
+}
+
+.callback-card {
+  width: 100%;
+  max-width: 480px;
+}

@@ -1,0 +1,13 @@
+<div class="page-shell callback-shell">
+  <section class="card callback-card">
+    <p class="page-eyebrow">OIDC PKCE</p>
+    <h1 class="page-title">Finalisation de la connexion</h1>
+    @if (!error()) {
+      <p class="page-subtitle">{{ statusText() }}</p>
+    }
+    <app-error-message [error]="error()" />
+    @if (error()) {
+      <a class="btn btn-primary" routerLink="/login">Retour à la connexion</a>
+    }
+  </section>
+</div>

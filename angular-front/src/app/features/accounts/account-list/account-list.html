@@ -1,0 +1,97 @@
+<div class="page-shell">
+  <header class="page-header">
+    <div>
+      <p class="page-eyebrow">Espace personnel</p>
+      <h1 class="page-title">Mes comptes bancaires</h1>
+      <p class="page-subtitle">
+        Consultez vos comptes, demandez une ouverture ou initiez une opération sécurisée.
+      </p>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-secondary" routerLink="/chat">Assistant IA</a>
+      <a class="btn btn-primary" routerLink="/accounts/open">Ouvrir un compte</a>
+    </div>
+  </header>
+
+  @if (needsOnboarding()) {
+    <section class="notice notice-warning onboarding-prompt">
+      <div>
+        <strong>Profil client requis avant l'ouverture de compte</strong>
+        <p class="prompt-text">
+          Finalisez votre profil (<span class="mono">/api/customers/me</span>) pour lier votre
+          compte bancaire.
+        </p>
+      </div>
+      <a class="btn btn-primary" routerLink="/onboarding">Compléter mon profil</a>
+    </section>
+  }
+
+  <app-error-message [error]="error()" />
+
+  <section class="grid-3 kpi-grid">
+    <div class="card kpi-card">
+      <span class="kpi-label">Total comptes</span>
+      <strong class="kpi-value num">{{ accounts().length }}</strong>
+    </div>
+    <div class="card kpi-card">
+      <span class="kpi-label">Comptes actifs</span>
+      <strong class="kpi-value num">{{ activeCount() }}</strong>
+    </div>
+    <div class="card kpi-card">
+      <span class="kpi-label">En attente</span>
+      <strong class="kpi-value num">{{ pendingCount() }}</strong>
+    </div>
+  </section>
+
+  <section class="card">
+    @if (accounts().length === 0 && !needsOnboarding()) {
+      <p class="muted">
+        Vous n'avez pas encore de compte bancaire. Utilisez « Ouvrir un compte » pour initier une
+        demande.
+      </p>
+    } @else if (accounts().length > 0) {
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Identifiant</th>
+              <th>Type</th>
+              <th>Statut</th>
+              <th>Solde</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (account of accounts(); track account.id) {
+              <tr>
+                <td class="mono">{{ account.id }}</td>
+                <td>{{ account.type }}</td>
+                <td>
+                  <span [class]="badgeClass(account.status)">{{ account.status }}</span>
+                </td>
+                <td class="num balance-cell">
+                  <strong>{{ account.balance | money: account.currency }}</strong>
+                </td>
+                <td>
+                  <div class="row-actions">
+                    <a class="btn btn-secondary btn-sm" [routerLink]="['/accounts', account.id]">
+                      Détails
+                    </a>
+                    @if (account.status === 'ACTIVATED') {
+                      <a
+                        class="btn btn-emerald btn-sm"
+                        [routerLink]="['/accounts', account.id, 'operation']"
+                      >
+                        Opération
+                      </a>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</div>

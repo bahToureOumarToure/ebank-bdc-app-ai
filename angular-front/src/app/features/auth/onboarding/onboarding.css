@@ -1,0 +1,9 @@
+.onboarding-shell {
+  display: flex;
+  justify-content: center;
+}
+
+.onboarding-card {
+  width: 100%;
+  max-width: 540px;
+}

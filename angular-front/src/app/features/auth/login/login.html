@@ -1,0 +1,25 @@
+<div class="page-shell auth-shell">
+  <section class="card auth-card">
+    <p class="page-eyebrow">Espace client sécurisé</p>
+    <h1 class="page-title">Connexion à BDC Ebank</h1>
+    <p class="page-subtitle">
+      Authentification déléguée à Keycloak (OAuth2 Authorization Code + PKCE S256). Aucun mot de
+      passe n'est collecté ni stocké dans le navigateur.
+    </p>
+
+    <app-error-message [error]="error()" />
+
+    <div class="auth-actions">
+      <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="signIn()">
+        {{ busy() ? 'Redirection vers Keycloak…' : 'Se connecter avec Keycloak' }}
+      </button>
+      <a class="btn btn-secondary" routerLink="/register">Créer un compte client</a>
+    </div>
+
+    <ul class="assurance-list">
+      <li>Jetons JWT conservés uniquement en mémoire</li>
+      <li>Cloisonnement strict de vos comptes (<span class="mono">/api/accounts/me</span>)</li>
+      <li>Validation explicite de chaque opération sensible</li>
+    </ul>
+  </section>
+</div>

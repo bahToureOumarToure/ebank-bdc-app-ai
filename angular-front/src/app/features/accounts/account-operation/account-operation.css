@@ -1,0 +1,47 @@
+.balance-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.banner-label {
+  display: block;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.banner-value {
+  font-size: 1.45rem;
+}
+
+.status-warning {
+  margin-bottom: 1.25rem;
+}
+
+.warning-text {
+  margin: 0.25rem 0 0;
+}
+
+.form-card {
+  max-width: 640px;
+}
+
+.quick-targets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  margin-top: 1.25rem;
+}
