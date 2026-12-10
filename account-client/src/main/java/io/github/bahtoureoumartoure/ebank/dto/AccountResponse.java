@@ -12,4 +12,5 @@ public record AccountResponse(
     AccountType type,
     AccountStatus status,
     String currency,
-    Long customerId) {}
+    Long customerId,
+    AccountCustomerResponse customer) {}
