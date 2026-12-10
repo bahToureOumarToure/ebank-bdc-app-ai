@@ -12,9 +12,7 @@ import lombok.*;
 @AllArgsConstructor
 @Builder
 public class Customer {
-    @Id
-    @GeneratedValue
-    private Long id;
-    private String name;
-    private String email;
+  @Id @GeneratedValue private Long id;
+  private String name;
+  private String email;
 }

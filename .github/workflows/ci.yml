@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      modules: ${{ steps.set.outputs.modules }}
+      front: ${{ steps.filter.outputs.front }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            shared: ['pom.xml', '.github/**']
+            account-client: ['account-client/**']
+            customer-Service: ['customer-Service/**']
+            ebank-ai-agent: ['ebank-ai-agent/**']
+            discovery-service: ['discovery-service/**']
+            api-gateway-service: ['api-gateway-service/**']
+            front: ['angular-front/**']
+      - id: set
+        env:
+          CHANGES: ${{ steps.filter.outputs.changes }}
+          SHARED: ${{ steps.filter.outputs.shared }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          ALL='["account-client","customer-Service","ebank-ai-agent","discovery-service","api-gateway-service"]'
+          if [ "$EVENT_NAME" = "push" ] || [ "$SHARED" = "true" ]; then
+            echo "modules=$ALL" >> "$GITHUB_OUTPUT"
+          else
+            echo "modules=$(echo "$CHANGES" | jq -c 'map(select(. != "front" and . != "shared"))')" >> "$GITHUB_OUTPUT"
+          fi
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.modules != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.changes.outputs.modules) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn -B -ntp -pl ${{ matrix.module }} -am verify
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reports-${{ matrix.module }}
+          path: |
+            ${{ matrix.module }}/target/surefire-reports
+            ${{ matrix.module }}/target/failsafe-reports
+            ${{ matrix.module }}/target/site/jacoco
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.front == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: angular-front
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "lts/*"
+          cache: npm
+          cache-dependency-path: angular-front/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --watch=false
+      - run: npm run build
+
+  ci-ok:
+    if: always()
+    needs: [changes, backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "Un job requis a échoué"
+            exit 1
+          fi

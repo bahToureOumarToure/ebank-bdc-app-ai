@@ -10,24 +10,17 @@ import org.springframework.context.annotation.Bean;
 @SpringBootApplication
 public class CustomerServiceApplication {
 
-    public static void main(String[] args) {
-        SpringApplication.run(CustomerServiceApplication.class, args);
-    }
+  public static void main(String[] args) {
+    SpringApplication.run(CustomerServiceApplication.class, args);
+  }
 
-    @Bean
-    CommandLineRunner commandLineRunner(CustomerRepository customerRepository) {
-        return args -> {
-            customerRepository.save(Customer.builder()
-                    .name("John Doe")
-                    .email("john.doe@example.com")
-                    .build());
-            customerRepository.save(Customer.builder()
-                    .name("Jane Doe")
-                    .email("jane.doe@example.com")
-                    .build());
-        };
-
-    }
-
-
+  @Bean
+  CommandLineRunner commandLineRunner(CustomerRepository customerRepository) {
+    return args -> {
+      customerRepository.save(
+          Customer.builder().name("John Doe").email("john.doe@example.com").build());
+      customerRepository.save(
+          Customer.builder().name("Jane Doe").email("jane.doe@example.com").build());
+    };
+  }
 }
