@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { environment } from '../../../environments/environment';
+import { getRuntimeConfig } from '../../core/config/runtime-config';
 import {
   CreateCustomerRequest,
   Customer,
@@ -11,7 +11,9 @@ import {
 @Injectable({ providedIn: 'root' })
 export class CustomersService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = `${environment.apiUrl}/api/customers`;
+  private get baseUrl(): string {
+    return `${getRuntimeConfig().apiUrl}/api/customers`;
+  }
 
   getMyProfile(): Observable<Customer> {
     return this.http.get<Customer>(`${this.baseUrl}/me`);

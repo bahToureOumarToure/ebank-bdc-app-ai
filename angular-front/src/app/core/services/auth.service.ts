@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { computed, inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { environment } from '../../../environments/environment';
+import { getRuntimeConfig } from '../config/runtime-config';
 import { AuthSession, AuthUser, OidcTokenResponse, UserRole } from '../models/auth.model';
 
 export const OIDC_NAVIGATOR = new InjectionToken<(url: string) => void>('OIDC_NAVIGATOR', {
@@ -58,17 +58,18 @@ export class AuthService {
     sessionStorage.setItem(STORAGE_VERIFIER_KEY, verifier);
     sessionStorage.setItem(STORAGE_RETURN_KEY, sanitizeReturnUrl(returnUrl));
 
+    const { keycloak } = getRuntimeConfig();
     const endpoint = mode === 'register' ? 'registrations' : 'auth';
     const params = new URLSearchParams({
-      client_id: environment.keycloak.clientId,
-      redirect_uri: environment.keycloak.redirectUri,
+      client_id: keycloak.clientId,
+      redirect_uri: keycloak.redirectUri,
       response_type: 'code',
       scope: 'openid profile email',
       state,
       code_challenge: challenge,
       code_challenge_method: 'S256',
     });
-    return `${environment.keycloak.issuerUrl}/protocol/openid-connect/${endpoint}?${params.toString()}`;
+    return `${keycloak.issuerUrl}/protocol/openid-connect/${endpoint}?${params.toString()}`;
   }
 
   async handleCallback(code: string, state: string): Promise<string> {
@@ -90,14 +91,15 @@ export class AuthService {
       throw new Error("État OIDC invalide ou expiré lors du retour d'authentification.");
     }
 
+    const { keycloak } = getRuntimeConfig();
     const body = new HttpParams()
       .set('grant_type', 'authorization_code')
-      .set('client_id', environment.keycloak.clientId)
+      .set('client_id', keycloak.clientId)
       .set('code', code)
-      .set('redirect_uri', environment.keycloak.redirectUri)
+      .set('redirect_uri', keycloak.redirectUri)
       .set('code_verifier', verifier);
 
-    const tokenUrl = `${environment.keycloak.issuerUrl}/protocol/openid-connect/token`;
+    const tokenUrl = `${keycloak.issuerUrl}/protocol/openid-connect/token`;
     const response = await firstValueFrom(
       this.http.post<OidcTokenResponse>(tokenUrl, body.toString(), {
         headers: new HttpHeaders({
@@ -154,12 +156,13 @@ export class AuthService {
     const idToken = this.sessionState()?.idToken;
     this.clearSession();
     if (idToken) {
+      const { keycloak } = getRuntimeConfig();
       const params = new URLSearchParams({
-        post_logout_redirect_uri: environment.keycloak.postLogoutRedirectUri,
+        post_logout_redirect_uri: keycloak.postLogoutRedirectUri,
         id_token_hint: idToken,
       });
       this.navigateExternal(
-        `${environment.keycloak.issuerUrl}/protocol/openid-connect/logout?${params.toString()}`,
+        `${keycloak.issuerUrl}/protocol/openid-connect/logout?${params.toString()}`,
       );
       return;
     }
