@@ -90,6 +90,19 @@ npm ci
 npm start
 ```
 
+### 3. Déploiement hors `localhost` (sans recompiler les images)
+
+Toutes les URLs publiques sont injectables à l'exécution via `.env` :
+
+| Variable | Rôle | Exemple production |
+|---|---|---|
+| `FRONTEND_URL` | Origine publique du front + redirect URIs Keycloak & Angular | `https://app.ebank.example.com` |
+| `API_PUBLIC_URL` | URL Gateway injectée au démarrage dans `/env.js` d'Angular | `https://api.ebank.example.com` |
+| `CORS_ALLOWED_ORIGINS` | Origines autorisées par la Gateway (séparées par virgules) | `https://app.ebank.example.com` |
+| `KEYCLOAK_PUBLIC_URL` | URL publique Keycloak (`KC_HOSTNAME`) derrière reverse-proxy | `https://sso.ebank.example.com` |
+| `KEYCLOAK_ISSUER_URI` | Émetteur OIDC (`iss`) attendu par les JWT côté navigateur & backend | `https://sso.ebank.example.com/realms/ebank` |
+| `KAFKA_EXTERNAL_HOST` | Hôte annoncé par Kafka sur le listener externe `9092` | `kafka.ebank.example.com` |
+
 ## Vérification et URLs de test
 
 | Vérification | Commande / URL |
