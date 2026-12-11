@@ -222,7 +222,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_TRANSACTIONS_TOPIC: ${KAFKA_TRANSACTIONS_TOPIC:-ebank.transactions}
       GROQ_API_KEY: ${GROQ_API_KEY:-change-me-groq-api-key}
-      DISCORD_ENABLED: ${DISCORD_ENABLED:-true}
+      DISCORD_ENABLED: ${DISCORD_ENABLED:-false}
       DISCORD_TOKEN: ${DISCORD_TOKEN:-}
       JAVA_OPTS: ${AGENT_JAVA_OPTS:--Xms128m -Xmx512m}
     depends_on:

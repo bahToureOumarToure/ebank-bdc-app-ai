@@ -52,4 +52,34 @@ class DiscordBotRunnerTest {
     assertTrue(runner.currentJda().isEmpty());
     verify(jda).shutdown();
   }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void doesNotStartWhenTokenUsesTemplatePlaceholder() {
+    Function<String, JDA> factory = mock(Function.class);
+    DiscordBotRunner runner =
+        new DiscordBotRunner(new DiscordProperties(true, "change-me-discord-bot-token"), factory);
+
+    runner.start();
+
+    assertFalse(runner.isRunning());
+    assertTrue(runner.currentJda().isEmpty());
+    verify(factory, never()).apply(anyString());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void catchesJdaStartupFailureWithoutAbortingApplicationStart() {
+    Function<String, JDA> factory = mock(Function.class);
+    when(factory.apply("invalid-token"))
+        .thenThrow(new IllegalStateException("The provided token is invalid!"));
+    DiscordBotRunner runner =
+        new DiscordBotRunner(new DiscordProperties(true, "invalid-token"), factory);
+
+    runner.start();
+
+    assertFalse(runner.isRunning());
+    assertTrue(runner.currentJda().isEmpty());
+    verify(factory).apply("invalid-token");
+  }
 }
