@@ -33,6 +33,11 @@ class ConfigServiceApplicationTests {
                     containsString(
                         "\"ebank.kafka.topics.transactions\":\"${KAFKA_TRANSACTIONS_TOPIC:ebank.transactions}\"")))
         .andExpect(
+            content()
+                .string(
+                    containsString(
+                        "\"eureka.client.service-url.defaultZone\":\"${EUREKA_URI:http://localhost:8761/eureka}\"")))
+        .andExpect(
             content().string(containsString("\"eureka.instance.prefer-ip-address\":\"true\"")));
   }
 
@@ -49,6 +54,11 @@ class ConfigServiceApplicationTests {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("ebank-ai-agent"))
         .andExpect(content().string(containsString("\"server.port\":\"8083\"")))
+        .andExpect(
+            content()
+                .string(
+                    containsString(
+                        "\"spring.ai.mcp.client.initialized\":\"${MCP_CLIENT_INITIALIZED:false}\"")))
         .andExpect(
             content()
                 .string(

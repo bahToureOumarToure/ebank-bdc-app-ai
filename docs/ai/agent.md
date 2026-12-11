@@ -26,9 +26,7 @@ autoriser la requête, ou `approved: false` pour la refuser. Les identifiants so
 serveur, consommés une seule fois et expirent après 15 minutes. Une conversation ayant une demande
 en attente ne peut pas recevoir un nouveau message avant sa résolution.
 
-**Limite actuelle :** les routes HTTP `/chat` et `/chat/confirm` ne sont pas encore protégées par
-Keycloak. Jusqu'à l'étape sécurité, ne pas exposer l'agent ni l'endpoint de confirmation à un
-réseau non fiable.
+**Sécurité OAuth2 / JWT :** depuis les étapes 11 et 11b, les routes HTTP `/chat` et `/chat/confirm` sont protégées par Keycloak (`AgentSecurityConfig`) et `ebank-ai-agent` relaye le jeton Bearer utilisateur vers `account-mcp` et `customer-mcp` via `McpJwtRelayConfiguration` (cf. [ADR-003](../decisions/ADR-003-oauth2-jwt-propagation.md)). Les identifiants `/chat` côté client web respectent l'isolation par utilisateur et `CONVERSATION_ID_PATTERN` (au plus 128 caractères).
 Les requêtes chat acceptent au plus 4 000 caractères et les identifiants de conversation au plus
 128 caractères (`A-Z`, `a-z`, chiffres, `.`, `_`, `:` et `-`).
 
