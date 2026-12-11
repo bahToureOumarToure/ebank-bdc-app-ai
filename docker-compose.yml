@@ -1,3 +1,7 @@
+networks:
+  ebank-net:
+    driver: bridge
+
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
@@ -11,6 +15,8 @@ services:
       KC_HEALTH_ENABLED: "true"
     volumes:
       - ./infra/keycloak/realm-ebank.json:/opt/keycloak/data/import/realm-ebank.json:ro
+    networks:
+      - ebank-net
     healthcheck:
       # Keycloak 26 expose les sondes de santé sur le port de management 9000 sans curl dans l'image.
       test:
@@ -42,6 +48,9 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    networks:
+      - ebank-net
     healthcheck:
       test:
         [
@@ -52,3 +61,239 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+
+  discovery-service:
+    build:
+      context: .
+      dockerfile: discovery-service/Dockerfile
+    ports:
+      - "8761:8761"
+    environment:
+      JAVA_OPTS: ${DISCOVERY_JAVA_OPTS:--Xms128m -Xmx256m}
+    networks:
+      - ebank-net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8761 && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -Eq '\"status\"[[:space:]]*:[[:space:]]*\"UP\"' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 25s
+
+  config-service:
+    build:
+      context: .
+      dockerfile: config-service/Dockerfile
+    ports:
+      - "8889:8889"
+    volumes:
+      - ./config-repo:/app/config-repo:ro
+    environment:
+      EUREKA_URI: http://discovery-service:8761/eureka
+      JAVA_OPTS: ${CONFIG_JAVA_OPTS:--Xms128m -Xmx256m}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+    networks:
+      - ebank-net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8889 && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -Eq '\"status\"[[:space:]]*:[[:space:]]*\"UP\"' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 25s
+
+  customer-service:
+    build:
+      context: .
+      dockerfile: customer-Service/Dockerfile
+    ports:
+      - "8082:8082"
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8889
+      EUREKA_URI: http://discovery-service:8761/eureka
+      # Conserve l'émetteur navigateur (localhost:8180) tout en téléchargeant les clés JWKS via keycloak:8080.
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ebank}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ebank/protocol/openid-connect/certs
+      JAVA_OPTS: ${CUSTOMER_JAVA_OPTS:--Xms128m -Xmx384m}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      - ebank-net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8082 && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -Eq '\"status\"[[:space:]]*:[[:space:]]*\"UP\"' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 25s
+
+  account-service:
+    build:
+      context: .
+      dockerfile: account-client/Dockerfile
+    ports:
+      - "8081:8081"
+      - "9091:9091"
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8889
+      EUREKA_URI: http://discovery-service:8761/eureka
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ebank}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ebank/protocol/openid-connect/certs
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TRANSACTIONS_TOPIC: ${KAFKA_TRANSACTIONS_TOPIC:-ebank.transactions}
+      JAVA_OPTS: ${ACCOUNT_JAVA_OPTS:--Xms128m -Xmx512m}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      customer-service:
+        condition: service_healthy
+    networks:
+      - ebank-net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -Eq '\"status\"[[:space:]]*:[[:space:]]*\"UP\"' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 25s
+
+  ebank-ai-agent:
+    build:
+      context: .
+      dockerfile: ebank-ai-agent/Dockerfile
+    ports:
+      - "8083:8083"
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8889
+      EUREKA_URI: http://discovery-service:8761/eureka
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ebank}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ebank/protocol/openid-connect/certs
+      ACCOUNT_MCP_URL: http://account-service:8081
+      CUSTOMER_MCP_URL: http://customer-service:8082
+      MCP_CLIENT_INITIALIZED: "false"
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TRANSACTIONS_TOPIC: ${KAFKA_TRANSACTIONS_TOPIC:-ebank.transactions}
+      GROQ_API_KEY: ${GROQ_API_KEY:-change-me-groq-api-key}
+      DISCORD_ENABLED: ${DISCORD_ENABLED:-true}
+      DISCORD_TOKEN: ${DISCORD_TOKEN:-}
+      JAVA_OPTS: ${AGENT_JAVA_OPTS:--Xms128m -Xmx512m}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      account-service:
+        condition: service_healthy
+      customer-service:
+        condition: service_healthy
+    networks:
+      - ebank-net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8083 && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -Eq '\"status\"[[:space:]]*:[[:space:]]*\"UP\"' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 25s
+
+  api-gateway-service:
+    build:
+      context: .
+      dockerfile: api-gateway-service/Dockerfile
+    ports:
+      - "8888:8888"
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8889
+      EUREKA_URI: http://discovery-service:8761/eureka
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ebank}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ebank/protocol/openid-connect/certs
+      JAVA_OPTS: ${GATEWAY_JAVA_OPTS:--Xms128m -Xmx384m}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      - ebank-net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8888 && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -Eq '\"status\"[[:space:]]*:[[:space:]]*\"UP\"' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 25s
+
+  angular-front:
+    build:
+      context: ./angular-front
+      dockerfile: Dockerfile
+    ports:
+      - "4200:8080"
+    depends_on:
+      api-gateway-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      - ebank-net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/ >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s

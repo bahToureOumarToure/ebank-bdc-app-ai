@@ -1,0 +1,14 @@
+.git
+.github
+.idea
+.vscode
+.env
+*.local.yml
+application-local.properties
+target
+**/target
+angular-front
+docs
+infra
+*.md
+*.log
