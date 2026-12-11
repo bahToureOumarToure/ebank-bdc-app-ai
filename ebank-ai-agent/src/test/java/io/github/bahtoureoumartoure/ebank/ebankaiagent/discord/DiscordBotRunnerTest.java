@@ -43,11 +43,13 @@ class DiscordBotRunnerTest {
     runner.start();
 
     assertTrue(runner.isRunning());
+    assertTrue(runner.currentJda().isPresent());
     verify(factory).apply("test-discord-token");
 
     runner.stop();
 
     assertFalse(runner.isRunning());
+    assertTrue(runner.currentJda().isEmpty());
     verify(jda).shutdown();
   }
 }

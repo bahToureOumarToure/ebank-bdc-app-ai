@@ -28,6 +28,11 @@ class ConfigServiceApplicationTests {
         .andExpect(jsonPath("$.name").value("account-service"))
         .andExpect(content().string(containsString("\"server.port\":\"8081\"")))
         .andExpect(
+            content()
+                .string(
+                    containsString(
+                        "\"ebank.kafka.topics.transactions\":\"${KAFKA_TRANSACTIONS_TOPIC:ebank.transactions}\"")))
+        .andExpect(
             content().string(containsString("\"eureka.instance.prefer-ip-address\":\"true\"")));
   }
 
@@ -43,7 +48,12 @@ class ConfigServiceApplicationTests {
         .perform(get("/ebank-ai-agent/default"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("ebank-ai-agent"))
-        .andExpect(content().string(containsString("\"server.port\":\"8083\"")));
+        .andExpect(content().string(containsString("\"server.port\":\"8083\"")))
+        .andExpect(
+            content()
+                .string(
+                    containsString(
+                        "\"ebank.kafka.topics.transactions\":\"${KAFKA_TRANSACTIONS_TOPIC:ebank.transactions}\"")));
 
     mockMvc
         .perform(get("/api-gateway-service/default"))

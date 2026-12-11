@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.Bean;
 
@@ -19,6 +20,8 @@ public class AcountClientApplication {
   }
 
   @Bean
+  // Permet de couper le jeu de données d'amorçage dans les tests d'intégration Kafka isolés.
+  @ConditionalOnProperty(name = "ebank.seed.enabled", havingValue = "true", matchIfMissing = true)
   CommandLineRunner commandLineRunner(EBankService ebankService) {
     return args -> {
       ebankService.saveNewAccount(

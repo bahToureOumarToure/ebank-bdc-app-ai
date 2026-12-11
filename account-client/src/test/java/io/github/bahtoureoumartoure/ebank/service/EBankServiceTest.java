@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import io.github.bahtoureoumartoure.ebank.domain.*;
+import io.github.bahtoureoumartoure.ebank.event.TransactionCreatedEvent;
 import io.github.bahtoureoumartoure.ebank.exception.AccountNotActiveException;
 import io.github.bahtoureoumartoure.ebank.exception.AccountNotFoundException;
 import io.github.bahtoureoumartoure.ebank.exception.InsufficientBalanceException;
@@ -17,15 +18,18 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class EBankServiceTest {
   @Mock private AccountRepository accountRepository;
   @Mock private TransactionRepository transactionRepository;
+  @Mock private ApplicationEventPublisher eventPublisher;
   @InjectMocks private EBankService service;
 
   @Test
@@ -156,7 +160,7 @@ class EBankServiceTest {
         AccountNotActiveException.class,
         () -> service.debit("suspended-1", new BigDecimal("10.00"), "sub-7"));
     verify(accountRepository, never()).save(any(Account.class));
-    verifyNoInteractions(transactionRepository);
+    verifyNoInteractions(transactionRepository, eventPublisher);
   }
 
   @Test
@@ -177,6 +181,17 @@ class EBankServiceTest {
     assertEquals(new BigDecimal("55.00"), destination.getBalance());
     assertEquals(TransactionType.DEBIT, result.debitTransaction().getType());
     assertEquals(TransactionType.CREDIT, result.creditTransaction().getType());
+
+    ArgumentCaptor<TransactionCreatedEvent> eventCaptor =
+        ArgumentCaptor.forClass(TransactionCreatedEvent.class);
+    verify(eventPublisher, times(2)).publishEvent(eventCaptor.capture());
+    List<TransactionCreatedEvent> published = eventCaptor.getAllValues();
+    assertEquals("DEBIT", published.get(0).transactionType());
+    assertEquals("src-1", published.get(0).accountId());
+    assertEquals(1, published.get(0).schemaVersion());
+    assertEquals("CREDIT", published.get(1).transactionType());
+    assertEquals("dst-1", published.get(1).accountId());
+    assertEquals("sub-7", published.get(1).actorId());
 
     assertThrows(
         InvalidTransferException.class,
@@ -206,13 +221,18 @@ class EBankServiceTest {
     assertEquals(TransactionType.CREDIT, result.getType());
     verify(accountRepository, times(1)).save(account);
     verify(transactionRepository, times(1)).save(any(AccountTransaction.class));
+    ArgumentCaptor<TransactionCreatedEvent> captor =
+        ArgumentCaptor.forClass(TransactionCreatedEvent.class);
+    verify(eventPublisher).publishEvent(captor.capture());
+    assertEquals("CREDIT", captor.getValue().transactionType());
+    assertEquals(new BigDecimal("30.50"), captor.getValue().balanceAfter());
   }
 
   @Test
   void rejectsZeroCreditAmount() {
     assertThrows(NegativeAmountException.class, () -> service.credit("account-1", BigDecimal.ZERO));
 
-    verifyNoInteractions(accountRepository, transactionRepository);
+    verifyNoInteractions(accountRepository, transactionRepository, eventPublisher);
   }
 
   @Test
@@ -231,6 +251,11 @@ class EBankServiceTest {
     assertEquals(TransactionType.DEBIT, result.getType());
     verify(accountRepository, times(1)).save(account);
     verify(transactionRepository, times(1)).save(any(AccountTransaction.class));
+    ArgumentCaptor<TransactionCreatedEvent> captor =
+        ArgumentCaptor.forClass(TransactionCreatedEvent.class);
+    verify(eventPublisher).publishEvent(captor.capture());
+    assertEquals("DEBIT", captor.getValue().transactionType());
+    assertEquals(new BigDecimal("19.50"), captor.getValue().balanceAfter());
   }
 
   @Test
@@ -244,7 +269,7 @@ class EBankServiceTest {
 
     assertEquals(new BigDecimal("5.00"), account.getBalance());
     verify(accountRepository, never()).save(any(Account.class));
-    verifyNoInteractions(transactionRepository);
+    verifyNoInteractions(transactionRepository, eventPublisher);
   }
 
   @Test
@@ -253,7 +278,7 @@ class EBankServiceTest {
     assertThrows(
         NegativeAmountException.class, () -> service.debit("account-1", new BigDecimal("-1")));
 
-    verifyNoInteractions(accountRepository, transactionRepository);
+    verifyNoInteractions(accountRepository, transactionRepository, eventPublisher);
   }
 
   private Account account(String id, String balance) {
