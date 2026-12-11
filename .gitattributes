@@ -1,0 +1,8 @@
+# Force LF sur les scripts Linux/Docker pour éviter l'erreur CRLF (exit 127) après checkout Windows.
+* text=auto eol=lf
+*.sh text eol=lf
+mvnw text eol=lf
+Dockerfile text eol=lf
+*.conf text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
