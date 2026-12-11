@@ -3,19 +3,109 @@ networks:
     driver: bridge
 
 services:
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    # Boîte mail SMTP locale pour capter les emails Keycloak (vérification d'adresse, reset MDP).
+    # Interface web : http://localhost:8025 — En production, utiliser un relais SMTP externe via KEYCLOAK_SMTP_*
+    # et ne pas déployer ce service (ou lancer avec --scale mailpit=0).
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    networks:
+      - ebank-net
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
-    # Rend dynamiquement redirectUris/webOrigins depuis FRONTEND_URL avant d'importer le realm.
+    # Rend dynamiquement redirectUris/webOrigins, verifyEmail et smtpServer depuis les variables d'environnement
+    # avant d'importer le realm (Mailpit par défaut en local, relais SMTP externe en production).
     entrypoint:
       - /bin/bash
       - -ec
       - |
+        json_escape() {
+          local s="$$1"
+          s="$${s//\\/\\\\}"
+          s="$${s//\"/\\\"}"
+          s="$${s//$$'\n'/\\n}"
+          s="$${s//$$'\r'/\\r}"
+          s="$${s//$$'\t'/\\t}"
+          printf '%s' "$$s"
+        }
+        to_bool() {
+          case "$$1" in
+            true|TRUE|1|yes|YES) printf 'true' ;;
+            *) printf 'false' ;;
+          esac
+        }
         FRONTEND_URL_CLEAN="$${FRONTEND_URL:-http://localhost:4200}"
         FRONTEND_URL_CLEAN="$${FRONTEND_URL_CLEAN%/}"
-        ESCAPED_URL=$$(printf '%s' "$$FRONTEND_URL_CLEAN" | sed 's/[&|\\]/\\&/g')
+        FRONTEND_URL_JSON="$$(json_escape "$$FRONTEND_URL_CLEAN")"
+        VERIFY_EMAIL_BOOL="$$(to_bool "$${KEYCLOAK_VERIFY_EMAIL:-true}")"
+        SMTP_SSL_STR="$$(to_bool "$${KEYCLOAK_SMTP_SSL:-false}")"
+        SMTP_STARTTLS_STR="$$(to_bool "$${KEYCLOAK_SMTP_STARTTLS:-false}")"
+        SMTP_AUTH_STR="$$(to_bool "$${KEYCLOAK_SMTP_AUTH:-false}")"
+        KC_CMD="$${KEYCLOAK_START_COMMAND:-start-dev}"
+        if [ "$$KC_CMD" != "start-dev" ] && [ "$$KC_CMD" != "start" ]; then
+          echo "KEYCLOAK_START_COMMAND invalide (attendu : start-dev ou start)" >&2
+          exit 1
+        fi
         mkdir -p /opt/keycloak/data/import
-        sed "s|http://localhost:4200|$$ESCAPED_URL|g" /opt/keycloak/templates/realm-ebank.json > /opt/keycloak/data/import/realm-ebank.json
-        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+        umask 077
+        in_smtp=0
+        {
+          while IFS= read -r line || [ -n "$$line" ]; do
+            line="$${line%$$'\r'}"
+            if [ "$$in_smtp" -eq 1 ]; then
+              case "$$line" in
+                *'  },'*) in_smtp=0 ;;
+              esac
+              continue
+            fi
+            case "$$line" in
+              *'"verifyEmail":'*)
+                printf '  "verifyEmail": %s,\n' "$$VERIFY_EMAIL_BOOL"
+                ;;
+              *'"smtpServer": {'*)
+                in_smtp=1
+                printf '  "smtpServer": {\n'
+                printf '    "host": "%s",\n' "$$(json_escape "$${KEYCLOAK_SMTP_HOST:-mailpit}")"
+                printf '    "port": "%s",\n' "$$(json_escape "$${KEYCLOAK_SMTP_PORT:-1025}")"
+                printf '    "from": "%s",\n' "$$(json_escape "$${KEYCLOAK_SMTP_FROM:-no-reply@ebank.local}")"
+                printf '    "fromDisplayName": "%s",\n' "$$(json_escape "$${KEYCLOAK_SMTP_FROM_DISPLAY_NAME:-Ebank BDC}")"
+                printf '    "replyTo": "%s",\n' "$$(json_escape "$${KEYCLOAK_SMTP_REPLY_TO:-}")"
+                printf '    "replyToDisplayName": "%s",\n' "$$(json_escape "$${KEYCLOAK_SMTP_REPLY_TO_DISPLAY_NAME:-}")"
+                printf '    "envelopeFrom": "%s",\n' "$$(json_escape "$${KEYCLOAK_SMTP_ENVELOPE_FROM:-}")"
+                printf '    "ssl": "%s",\n' "$$SMTP_SSL_STR"
+                printf '    "starttls": "%s",\n' "$$SMTP_STARTTLS_STR"
+                if [ "$$SMTP_AUTH_STR" = "true" ]; then
+                  printf '    "auth": "true",\n'
+                  printf '    "user": "%s",\n' "$$(json_escape "$${KEYCLOAK_SMTP_USER:-}")"
+                  printf '    "password": "%s"\n' "$$(json_escape "$${KEYCLOAK_SMTP_PASSWORD:-}")"
+                else
+                  printf '    "auth": "false"\n'
+                fi
+                printf '  },\n'
+                ;;
+              *'http://localhost:4200'*)
+                printf '%s\n' "$${line//http:\/\/localhost:4200/$$FRONTEND_URL_JSON}"
+                ;;
+              *)
+                printf '%s\n' "$$line"
+                ;;
+            esac
+          done < /opt/keycloak/templates/realm-ebank.json
+        } > /opt/keycloak/data/import/realm-ebank.json
+        umask 022
+        exec /opt/keycloak/bin/kc.sh "$$KC_CMD" --import-realm
     ports:
       - "8180:8080"
     environment:
@@ -26,6 +116,20 @@ services:
       KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_PROXY_HEADERS: ${KEYCLOAK_PROXY_HEADERS:-xforwarded}
+      KEYCLOAK_START_COMMAND: ${KEYCLOAK_START_COMMAND:-start-dev}
+      KEYCLOAK_VERIFY_EMAIL: ${KEYCLOAK_VERIFY_EMAIL:-true}
+      KEYCLOAK_SMTP_HOST: ${KEYCLOAK_SMTP_HOST:-mailpit}
+      KEYCLOAK_SMTP_PORT: ${KEYCLOAK_SMTP_PORT:-1025}
+      KEYCLOAK_SMTP_FROM: ${KEYCLOAK_SMTP_FROM:-no-reply@ebank.local}
+      KEYCLOAK_SMTP_FROM_DISPLAY_NAME: ${KEYCLOAK_SMTP_FROM_DISPLAY_NAME:-Ebank BDC}
+      KEYCLOAK_SMTP_REPLY_TO: ${KEYCLOAK_SMTP_REPLY_TO:-}
+      KEYCLOAK_SMTP_REPLY_TO_DISPLAY_NAME: ${KEYCLOAK_SMTP_REPLY_TO_DISPLAY_NAME:-}
+      KEYCLOAK_SMTP_ENVELOPE_FROM: ${KEYCLOAK_SMTP_ENVELOPE_FROM:-}
+      KEYCLOAK_SMTP_SSL: ${KEYCLOAK_SMTP_SSL:-false}
+      KEYCLOAK_SMTP_STARTTLS: ${KEYCLOAK_SMTP_STARTTLS:-false}
+      KEYCLOAK_SMTP_AUTH: ${KEYCLOAK_SMTP_AUTH:-false}
+      KEYCLOAK_SMTP_USER: ${KEYCLOAK_SMTP_USER:-}
+      KEYCLOAK_SMTP_PASSWORD: ${KEYCLOAK_SMTP_PASSWORD:-}
     volumes:
       - ./infra/keycloak/realm-ebank.json:/opt/keycloak/templates/realm-ebank.json:ro
     networks:

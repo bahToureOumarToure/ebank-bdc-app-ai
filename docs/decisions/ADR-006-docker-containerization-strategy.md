@@ -21,7 +21,7 @@ Jusqu'à l'étape 14, seul l'outillage d'infrastructure (`keycloak` et `kafka`) 
 
 3. **Résolution réseau Docker et paramétrage complet pour déploiement (Keycloak, Gateway, Kafka, MCP)** :
    - Les URLs codées en `http://localhost:...` dans les `application.properties` / `application.yml` et `config-repo/` sont paramétrées via `${CONFIG_SERVER_URL:http://localhost:8889}`, `${EUREKA_URI:http://localhost:8761/eureka}` et `${CORS_ALLOWED_ORIGINS:http://localhost:4200}` tout en conservant les valeurs locales par défaut.
-   - **Keycloak paramétrable & double configuration OIDC** : `FRONTEND_URL` rend dynamiquement `redirectUris`/`webOrigins` lors de l'import du realm, `KC_HOSTNAME` / `KC_PROXY_HEADERS` préparent la terminaison TLS reverse-proxy, `KEYCLOAK_ISSUER_URI` porte l'émetteur public tandis que `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI` (`${KEYCLOAK_JWK_SET_URI:...}`) cible `keycloak:8080` sur `ebank-net`.
+   - **Keycloak paramétrable, SMTP & double configuration OIDC** : `FRONTEND_URL` rend dynamiquement `redirectUris`/`webOrigins` lors de l'import du realm, `KEYCLOAK_VERIFY_EMAIL` et `KEYCLOAK_SMTP_*` injectent la configuration SMTP (par défaut `mailpit:1025` via le conteneur `axllent/mailpit:v1.34.0` avec boîte web sur `8025` ; en production un relais SMTP TLS/SSL authentifié avec `mailpit` non déployé), `KEYCLOAK_START_COMMAND` permet de basculer entre `start-dev` et `start`, `KC_HOSTNAME` / `KC_PROXY_HEADERS` préparent la terminaison TLS reverse-proxy, et `KEYCLOAK_ISSUER_URI` / `KEYCLOAK_JWK_SET_URI` séparent l'émetteur public du téléchargement JWKS interne. Aucun mot de passe SMTP n'est stocké dans `infra/keycloak/realm-ebank.json`.
    - **Kafka externe configurable** : le listener externe `PLAINTEXT` s'annonce via `${KAFKA_EXTERNAL_HOST:-localhost}:9092` (listener interne `kafka:29092`).
    - **Initialisation paresseuse du client MCP** : `spring.ai.mcp.client.initialized=${MCP_CLIENT_INITIALIZED:false}` empêche `ebank-ai-agent` d'exécuter un handshake `/mcp` anonyme au démarrage alors que les serveurs MCP exigent un Bearer JWT Keycloak.
 
@@ -30,7 +30,7 @@ Jusqu'à l'étape 14, seul l'outillage d'infrastructure (`keycloak` et `kafka`) 
 
 ## Conséquences
 
-- Une seule commande (`docker compose up --build`) démarre les 9 services dans l'ordre garanti par `depends_on` + `condition: service_healthy`.
-- Le même ensemble d'images Docker se déploie sur un domaine HTTPS en surchargeant uniquement les variables d'environnement de `.env`, sans recompiler Angular ni les microservices Java.
+- Une seule commande (`docker compose up --build`) démarre la pile complète (incluant Mailpit en local) dans l'ordre garanti par `depends_on` + `condition: service_healthy`, permettant de tester le flux d'inscription avec vérification d'email de bout en bout sur `http://localhost:8025`.
+- Le même ensemble d'images Docker se déploie sur un domaine HTTPS et un relais SMTP externe en surchargeant uniquement les variables d'environnement de `.env`, sans recompiler Angular ni les microservices Java.
 - Le démarrage hybride hors Docker reste 100 % inchangé grâce aux valeurs par défaut `localhost` et `.env.example`.
 - Les bases H2 en mémoire étant éphémères, les données métier sont réinitialisées à chaque redémarrage des conteneurs `account-service` et `customer-service`.

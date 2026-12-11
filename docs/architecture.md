@@ -8,6 +8,7 @@ L'application **Ebank BDC App** suit une architecture microservices Java 21 / Sp
 flowchart LR
     User["Client / Navigateur"] -->|HTTP 4200| Front["angular-front (Nginx SPA)"]
     User -->|OIDC PKCE 8180| Keycloak["Keycloak (realm ebank)"]
+    Keycloak -->|SMTP 1025 / prod 587| Mailpit["Mailpit dev (8025) / SMTP prod"]
     Front -->|REST Bearer JWT 8888| Gateway["api-gateway-service"]
     Discord["Discord (JDA 6.7.0)"] -->|WebSocket| Agent["ebank-ai-agent (8083)"]
 
@@ -33,7 +34,8 @@ flowchart LR
 | Lien | Protocole / Mécanisme | Détails |
 |---|---|---|
 | `angular-front` -> `keycloak` | OAuth2 Authorization Code + PKCE | Client public `ebank-front`, rôles `USER` et `ADMIN` |
-| `angular-front` -> `api-gateway-service` | HTTP / REST + Bearer JWT | Port `8888`, CORS `http://localhost:4200`, CircuitBreaker Resilience4j |
+| `keycloak` -> `mailpit` / SMTP | SMTP (`1025` dev / `587` STARTTLS ou `465` SSL prod) | Vérification d'email à l'inscription (`KEYCLOAK_SMTP_*`), boîte dev sur `8025` |
+| `angular-front` -> `api-gateway-service` | HTTP / REST + Bearer JWT | Port `8888`, CORS configurable (`CORS_ALLOWED_ORIGINS`), CircuitBreaker Resilience4j |
 | `api-gateway-service` -> microservices | Routage `lb://` via Eureka | Relais explicite du header `Authorization` (`JwtTokenRelayGlobalFilter`) |
 | `account-service` -> `customer-service` | OpenFeign + Resilience4j + JWT | Tolérance aux pannes via circuit breaker `customerService` |
 | `account-service` externe / outils | REST, GraphQL (`/graphiql`), gRPC (`9091`), MCP (`/mcp`) | Contrat `account.proto`, BigDecimal, erreurs `ProblemDetail` |
@@ -45,6 +47,7 @@ flowchart LR
 
 - **OAuth2 Resource Server** sur `api-gateway-service`, `account-service`, `customer-service` et `ebank-ai-agent` (`KeycloakJwtAuthenticationConverter` sur `realm_access.roles`).
 - **Auto-enrôlement et isolation propriétaire** : `Customer.userId` stocke le `sub` OIDC Keycloak ; les endpoints `/me` limitent les lectures/opérations au propriétaire (`403 Forbidden` sinon), les opérations administratives exigent `ROLE_ADMIN`.
+- **Vérification d'email et SMTP paramétrable** : `verifyEmail` et le bloc `smtpServer` du realm `ebank` sont rendus au démarrage depuis `.env` (Mailpit `mailpit:1025` en local, relais SMTP authentifié TLS/SSL en production sans aucun mot de passe committé dans Git).
 - **Résolution JWKS en réseau Docker** : le navigateur et les tests locaux échangent avec l'émetteur `http://localhost:8180/realms/ebank` (`KEYCLOAK_ISSUER_URI`), tandis que les conteneurs Spring Boot récupèrent les clés publiques sur le réseau interne Docker via `http://keycloak:8080/realms/ebank/protocol/openid-connect/certs` (`SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI`).
 - **Validation des secrets et dépendances** : aucun secret réel dans le dépôt ; `.github/workflows/security.yml` applique Gitleaks, OSV-Scanner, CodeQL et `npm audit`.
 

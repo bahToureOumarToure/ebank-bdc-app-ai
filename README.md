@@ -10,6 +10,7 @@ Les services exposent leurs opérations en **REST**, **GraphQL**, **gRPC** et **
 ```mermaid
 flowchart LR
     Browser["Navigateur / Angular 22 (4200)"] -->|OIDC PKCE| Keycloak["Keycloak 26 (8180)"]
+    Keycloak -->|SMTP 1025 / prod 587| Mailpit["Mailpit dev (8025) / SMTP prod"]
     Browser -->|Bearer JWT| Gateway["api-gateway-service (8888)"]
     Discord["Discord (JDA 6.7.0)"] --> Agent["ebank-ai-agent (8083)"]
 
@@ -41,6 +42,7 @@ flowchart LR
 | `customer-Service` (`customer-service`) | Clients, lien `userId` Keycloak, REST/GraphQL/MCP | `8082` | `http://customer-service:8082` |
 | `ebank-ai-agent` | Agent Spring AI 2.1, Session API, MCP client, Discord JDA, consommateur Kafka | `8083` | `http://ebank-ai-agent:8083` |
 | `keycloak` | Fournisseur OIDC (realm `ebank`, clients `ebank-front` PKCE & `ebank-backend`) | `8180` | `http://keycloak:8080` |
+| `mailpit` | Boîte mail SMTP locale (dev) pour les emails de vérification Keycloak | `8025` (UI), `1025` (SMTP) | `mailpit:1025` |
 | `kafka` | Apache Kafka 4.4.0 mode KRaft combiné (topic `ebank.transactions`) | `9092` | `kafka:29092` |
 
 ## Lancer le projet
@@ -49,16 +51,18 @@ flowchart LR
 
 ```bash
 cp .env.example .env
-# Renseigner GROQ_API_KEY (et optionnellement DISCORD_TOKEN) dans .env
+# Renseigner GROQ_API_KEY (et optionnellement DISCORD_ENABLED=true + DISCORD_TOKEN) dans .env
 docker compose up --build
 ```
 
 Ordre de démarrage orchestré automatiquement par `depends_on` + `healthcheck` :
-1. `keycloak`, `kafka`, `discovery-service`
+1. `mailpit`, `keycloak`, `kafka`, `discovery-service`
 2. `config-service`
 3. `customer-service`, `api-gateway-service`
 4. `account-service`
 5. `ebank-ai-agent`, `angular-front`
+
+Lors d'une inscription via `/register` en local, Keycloak envoie l'email de vérification vers **Mailpit** : ouvrir <http://localhost:8025> pour cliquer sur le lien de confirmation.
 
 Arrêt complet :
 ```bash
@@ -70,7 +74,7 @@ docker compose down -v
 Démarrer uniquement les briques d'infrastructure dans Docker :
 ```bash
 cp .env.example .env
-docker compose up -d keycloak kafka
+docker compose up -d mailpit keycloak kafka
 ```
 
 Puis lancer les microservices Java 21 dans des terminaux séparés dans l'ordre suivant :
@@ -92,7 +96,7 @@ npm start
 
 ### 3. Déploiement hors `localhost` (sans recompiler les images)
 
-Toutes les URLs publiques sont injectables à l'exécution via `.env` :
+Toutes les URLs publiques et la configuration SMTP Keycloak sont injectables à l'exécution via `.env` :
 
 | Variable | Rôle | Exemple production |
 |---|---|---|
@@ -101,13 +105,22 @@ Toutes les URLs publiques sont injectables à l'exécution via `.env` :
 | `CORS_ALLOWED_ORIGINS` | Origines autorisées par la Gateway (séparées par virgules) | `https://app.ebank.example.com` |
 | `KEYCLOAK_PUBLIC_URL` | URL publique Keycloak (`KC_HOSTNAME`) derrière reverse-proxy | `https://sso.ebank.example.com` |
 | `KEYCLOAK_ISSUER_URI` | Émetteur OIDC (`iss`) attendu par les JWT côté navigateur & backend | `https://sso.ebank.example.com/realms/ebank` |
+| `KEYCLOAK_START_COMMAND` | Mode Keycloak (`start-dev` en local, `start` en prod avec BDD + TLS) | `start` |
+| `KEYCLOAK_VERIFY_EMAIL` | Exiger la vérification d'adresse email à l'inscription (`true`/`false`) | `true` |
+| `KEYCLOAK_SMTP_HOST` / `PORT` | Relais SMTP production (Resend, Brevo, AWS SES, SendGrid…) | `smtp.resend.com` / `587` |
+| `KEYCLOAK_SMTP_FROM` | Expéditeur vérifié (SPF/DKIM/DMARC sur votre domaine) | `no-reply@ebank.example.com` |
+| `KEYCLOAK_SMTP_STARTTLS` / `SSL` | Chiffrement SMTP (`STARTTLS=true` sur `587`, ou `SSL=true` sur `465`) | `true` / `false` |
+| `KEYCLOAK_SMTP_AUTH` / `USER` / `PASSWORD` | Authentification auprès du relais SMTP (jamais committée dans Git) | `true` / `<user>` / `<secret>` |
 | `KAFKA_EXTERNAL_HOST` | Hôte annoncé par Kafka sur le listener externe `9092` | `kafka.ebank.example.com` |
+
+> **Production & Mailpit** : `mailpit` est uniquement destiné au développement local. En production, ne déployez pas le service `mailpit` (ou démarrez avec `docker compose up -d --scale mailpit=0`) et pointez `KEYCLOAK_SMTP_*` vers votre relais SMTP externe. Note : `--import-realm` utilise `IGNORE_EXISTING` ; sur un Keycloak déjà connecté à une base persistante, une modification ultérieure du SMTP se fait via l'Admin Console (`Realm settings -> Email`) ou `kcadm.sh`.
 
 ## Vérification et URLs de test
 
 | Vérification | Commande / URL |
 |---|---|
 | Interface Angular | <http://localhost:4200> |
+| Boîte mail locale (Mailpit) | <http://localhost:8025> |
 | Découverte OIDC Keycloak | `curl -s http://localhost:8180/realms/ebank/.well-known/openid-configuration` |
 | Tableau de bord Eureka | <http://localhost:8761> |
 | Santé Actuator (tous services) | `curl -s http://localhost:<PORT>/actuator/health` (`8761`, `8889`, `8082`, `8081`, `8083`, `8888`) |
@@ -129,7 +142,7 @@ Toutes les URLs publiques sont injectables à l'exécution via `.env` :
 - [x] **10–11b. Infra, Sécurité & Identité** : `config-service`, `api-gateway-service`, Keycloak OAuth2/JWT + propagation (ADR-003), `/me` et propriété (ADR-004)
 - [x] **12–13. Frontend & CI/CD** : SPA Angular 22 standalone/signals, CI matricielle Java/Angular + Gitleaks/OSV/CodeQL
 - [x] **14. Événementiel Kafka** : Kafka KRaft, `TransactionCreatedEvent` `AFTER_COMMIT` et consommateur idempotent (ADR-005)
-- [x] **15. Conteneurisation Docker** : Dockerfiles multi-stage Java 21 & Angular, stack `docker-compose.yml` 9 services, `README.md` final (ADR-006)
+- [x] **15. Conteneurisation Docker** : Dockerfiles multi-stage Java 21 & Angular, stack `docker-compose.yml` complète (incluant Mailpit dev + SMTP prod), `README.md` final (ADR-006)
 - [ ] **Extensions « senior » optionnelles** (`prompt-agent-ebank.md` §8) : verrouillage optimiste `@Version`, `Idempotency-Key`, OpenTelemetry/Zipkin, évaluation Spring AI, RAG PGVector, Saga/Outbox.
 
 ## Prérequis & Conventions Git
