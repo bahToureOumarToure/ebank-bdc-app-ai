@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { environment } from '../../../environments/environment';
+import { getRuntimeConfig } from '../../core/config/runtime-config';
 import {
   Account,
   AccountOperationRequest,
@@ -16,7 +16,9 @@ import {
 @Injectable({ providedIn: 'root' })
 export class AccountsService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = `${environment.apiUrl}/api/accounts`;
+  private get baseUrl(): string {
+    return `${getRuntimeConfig().apiUrl}/api/accounts`;
+  }
 
   getMyAccounts(): Observable<Account[]> {
     return this.http.get<Account[]>(`${this.baseUrl}/me`);

@@ -17,10 +17,12 @@ Jusqu'à l'étape 14, seul l'outillage d'infrastructure (`keycloak` et `kafka`) 
 2. **Frontend Angular 22 servi par `nginxinc/nginx-unprivileged:1.27-alpine`** :
    - L'étape de build `node:22-alpine` exécute `npm ci && npm run build` et publie `dist/angular-front/browser`.
    - L'image finale tourne sans privilèges root sur le port interne `8080` (mappé vers `4200:8080`), avec repli SPA `try_files $uri $uri/ /index.html`, en-têtes HTTP de base et désactivation du cache sur `index.html`.
+   - **Injection runtime via `/env.js`** : l'entrypoint `/docker-entrypoint.d/40-ebank-env.sh` génère `/tmp/ebank-env.js` au démarrage depuis `API_URL`, `KEYCLOAK_ISSUER_URL`, `KEYCLOAK_CLIENT_ID` et `APP_PUBLIC_URL` (`no-cache`), consommé par `getRuntimeConfig()` avec repli sur `environment.ts` et `window.location.origin`. L'image front ne fige donc aucune URL `localhost` pour le déploiement.
 
-3. **Résolution réseau Docker pour Keycloak, Eureka, Config Server, Kafka et MCP** :
-   - Les URLs codées en `http://localhost:...` dans les `application.properties` / `application.yml` et `config-repo/` sont paramétrées via `${CONFIG_SERVER_URL:http://localhost:8889}` et `${EUREKA_URI:http://localhost:8761/eureka}` tout en conservant les valeurs locales par défaut.
-   - **Double configuration OIDC dans Compose** : `KEYCLOAK_ISSUER_URI` reste à `http://localhost:8180/realms/ebank` pour correspondre au claim `iss` des jetons émis vers le navigateur, tandis que `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI` pointe vers `http://keycloak:8080/realms/ebank/protocol/openid-connect/certs` sur le réseau interne `ebank-net` afin d'éviter un appel réseau vers `localhost` depuis les conteneurs.
+3. **Résolution réseau Docker et paramétrage complet pour déploiement (Keycloak, Gateway, Kafka, MCP)** :
+   - Les URLs codées en `http://localhost:...` dans les `application.properties` / `application.yml` et `config-repo/` sont paramétrées via `${CONFIG_SERVER_URL:http://localhost:8889}`, `${EUREKA_URI:http://localhost:8761/eureka}` et `${CORS_ALLOWED_ORIGINS:http://localhost:4200}` tout en conservant les valeurs locales par défaut.
+   - **Keycloak paramétrable & double configuration OIDC** : `FRONTEND_URL` rend dynamiquement `redirectUris`/`webOrigins` lors de l'import du realm, `KC_HOSTNAME` / `KC_PROXY_HEADERS` préparent la terminaison TLS reverse-proxy, `KEYCLOAK_ISSUER_URI` porte l'émetteur public tandis que `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI` (`${KEYCLOAK_JWK_SET_URI:...}`) cible `keycloak:8080` sur `ebank-net`.
+   - **Kafka externe configurable** : le listener externe `PLAINTEXT` s'annonce via `${KAFKA_EXTERNAL_HOST:-localhost}:9092` (listener interne `kafka:29092`).
    - **Initialisation paresseuse du client MCP** : `spring.ai.mcp.client.initialized=${MCP_CLIENT_INITIALIZED:false}` empêche `ebank-ai-agent` d'exécuter un handshake `/mcp` anonyme au démarrage alors que les serveurs MCP exigent un Bearer JWT Keycloak.
 
 4. **Base de données H2 conservée dans ce socle** :
@@ -29,5 +31,6 @@ Jusqu'à l'étape 14, seul l'outillage d'infrastructure (`keycloak` et `kafka`) 
 ## Conséquences
 
 - Une seule commande (`docker compose up --build`) démarre les 9 services dans l'ordre garanti par `depends_on` + `condition: service_healthy`.
+- Le même ensemble d'images Docker se déploie sur un domaine HTTPS en surchargeant uniquement les variables d'environnement de `.env`, sans recompiler Angular ni les microservices Java.
 - Le démarrage hybride hors Docker reste 100 % inchangé grâce aux valeurs par défaut `localhost` et `.env.example`.
 - Les bases H2 en mémoire étant éphémères, les données métier sont réinitialisées à chaque redémarrage des conteneurs `account-service` et `customer-service`.

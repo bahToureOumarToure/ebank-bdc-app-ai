@@ -5,16 +5,29 @@ networks:
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
-    # Démarre Keycloak en mode développement et importe le realm ebank automatiquement.
-    command: start-dev --import-realm
+    # Rend dynamiquement redirectUris/webOrigins depuis FRONTEND_URL avant d'importer le realm.
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        FRONTEND_URL_CLEAN="$${FRONTEND_URL:-http://localhost:4200}"
+        FRONTEND_URL_CLEAN="$${FRONTEND_URL_CLEAN%/}"
+        ESCAPED_URL=$$(printf '%s' "$$FRONTEND_URL_CLEAN" | sed 's/[&|\\]/\\&/g')
+        mkdir -p /opt/keycloak/data/import
+        sed "s|http://localhost:4200|$$ESCAPED_URL|g" /opt/keycloak/templates/realm-ebank.json > /opt/keycloak/data/import/realm-ebank.json
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
     ports:
       - "8180:8080"
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-change-me-keycloak-admin}
       KC_HEALTH_ENABLED: "true"
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:4200}
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_PROXY_HEADERS: ${KEYCLOAK_PROXY_HEADERS:-xforwarded}
     volumes:
-      - ./infra/keycloak/realm-ebank.json:/opt/keycloak/data/import/realm-ebank.json:ro
+      - ./infra/keycloak/realm-ebank.json:/opt/keycloak/templates/realm-ebank.json:ro
     networks:
       - ebank-net
     healthcheck:
@@ -38,7 +51,7 @@ services:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: PLAINTEXT://:9092,INTERNAL://:29092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://${KAFKA_EXTERNAL_HOST:-localhost}:9092,INTERNAL://kafka:29092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
@@ -123,9 +136,9 @@ services:
     environment:
       CONFIG_SERVER_URL: http://config-service:8889
       EUREKA_URI: http://discovery-service:8761/eureka
-      # Conserve l'émetteur navigateur (localhost:8180) tout en téléchargeant les clés JWKS via keycloak:8080.
+      # Conserve l'émetteur navigateur tout en téléchargeant les clés JWKS via keycloak:8080 par défaut.
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ebank}
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ebank/protocol/openid-connect/certs
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/ebank/protocol/openid-connect/certs}
       JAVA_OPTS: ${CUSTOMER_JAVA_OPTS:--Xms128m -Xmx384m}
     depends_on:
       discovery-service:
@@ -160,7 +173,7 @@ services:
       CONFIG_SERVER_URL: http://config-service:8889
       EUREKA_URI: http://discovery-service:8761/eureka
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ebank}
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ebank/protocol/openid-connect/certs
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/ebank/protocol/openid-connect/certs}
       KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_TRANSACTIONS_TOPIC: ${KAFKA_TRANSACTIONS_TOPIC:-ebank.transactions}
@@ -201,7 +214,7 @@ services:
       CONFIG_SERVER_URL: http://config-service:8889
       EUREKA_URI: http://discovery-service:8761/eureka
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ebank}
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ebank/protocol/openid-connect/certs
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/ebank/protocol/openid-connect/certs}
       ACCOUNT_MCP_URL: http://account-service:8081
       CUSTOMER_MCP_URL: http://customer-service:8082
       MCP_CLIENT_INITIALIZED: "false"
@@ -249,8 +262,9 @@ services:
     environment:
       CONFIG_SERVER_URL: http://config-service:8889
       EUREKA_URI: http://discovery-service:8761/eureka
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ebank}
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/ebank/protocol/openid-connect/certs
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/ebank/protocol/openid-connect/certs}
       JAVA_OPTS: ${GATEWAY_JAVA_OPTS:--Xms128m -Xmx384m}
     depends_on:
       discovery-service:
@@ -280,6 +294,11 @@ services:
       dockerfile: Dockerfile
     ports:
       - "4200:8080"
+    environment:
+      API_URL: ${API_PUBLIC_URL:-http://localhost:8888}
+      KEYCLOAK_ISSUER_URL: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/ebank}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-ebank-front}
+      APP_PUBLIC_URL: ${FRONTEND_URL:-http://localhost:4200}
     depends_on:
       api-gateway-service:
         condition: service_healthy

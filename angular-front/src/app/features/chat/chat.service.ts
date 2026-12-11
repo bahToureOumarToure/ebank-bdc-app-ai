@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { environment } from '../../../environments/environment';
+import { getRuntimeConfig } from '../../core/config/runtime-config';
 import {
   AgentChatResponse,
   DiscordLinkCodeResponse,
@@ -11,7 +11,9 @@ import {
 @Injectable({ providedIn: 'root' })
 export class ChatService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = `${environment.apiUrl}/chat`;
+  private get baseUrl(): string {
+    return `${getRuntimeConfig().apiUrl}/chat`;
+  }
 
   chat(query: string, conversationId?: string): Observable<AgentChatResponse> {
     let params = new HttpParams().set('query', query);
