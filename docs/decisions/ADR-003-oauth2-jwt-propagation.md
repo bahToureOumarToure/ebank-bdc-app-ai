@@ -20,7 +20,7 @@ L'étape 11 sécurise l'architecture microservices (Gateway WebFlux, `account-se
 3. **Propagation inter-services et mapping des rôles Keycloak** :
    - Chaque service extrait `realm_access.roles` (normalisés en `ROLE_USER` / `ROLE_ADMIN`) avec `KeycloakJwtAuthenticationConverter` (ou variante réactive sur la Gateway).
    - `account-service` propage le JWT vers `customer-service` via `FeignJwtRelayInterceptor`.
-   - `ebank-ai-agent` propage le JWT utilisateur vers les serveurs MCP `account-mcp` et `customer-mcp` via `McpSyncHttpClientRequestCustomizer`.
+   - `ebank-ai-agent` propage le JWT utilisateur vers les serveurs MCP `account-mcp` et `customer-mcp` (en protocole Streamable HTTP) via `McpTransportContext` (`McpClientCustomizer<McpClient.SyncSpec>`) et `McpSyncHttpClientRequestCustomizer`, garantissant le relais sur tous les threads asynchrones.
 
 4. **Profil `dev` et isolation des tests** :
    - Swagger/OpenAPI, GraphiQL et la console H2 ne sont exposés publiquement que lorsque le profil Spring `dev` est actif ; hors `dev`, ces routes exigent un JWT valide.

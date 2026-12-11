@@ -47,7 +47,9 @@ class ConfigServiceApplicationTests {
         .perform(get("/customer-service/default"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("customer-service"))
-        .andExpect(content().string(containsString("\"server.port\":\"8082\"")));
+        .andExpect(content().string(containsString("\"server.port\":\"8082\"")))
+        .andExpect(
+            content().string(containsString("\"spring.ai.mcp.server.protocol\":\"streamable\"")));
 
     mockMvc
         .perform(get("/ebank-ai-agent/default"))

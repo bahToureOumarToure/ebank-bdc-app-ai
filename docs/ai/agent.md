@@ -26,7 +26,7 @@ autoriser la requête, ou `approved: false` pour la refuser. Les identifiants so
 serveur, consommés une seule fois et expirent après 15 minutes. Une conversation ayant une demande
 en attente ne peut pas recevoir un nouveau message avant sa résolution.
 
-**Sécurité OAuth2 / JWT :** depuis les étapes 11 et 11b, les routes HTTP `/chat` et `/chat/confirm` sont protégées par Keycloak (`AgentSecurityConfig`) et `ebank-ai-agent` relaye le jeton Bearer utilisateur vers `account-mcp` et `customer-mcp` via `McpJwtRelayConfiguration` (cf. [ADR-003](../decisions/ADR-003-oauth2-jwt-propagation.md)). Les identifiants `/chat` côté client web respectent l'isolation par utilisateur et `CONVERSATION_ID_PATTERN` (au plus 128 caractères).
+**Sécurité OAuth2 / JWT :** depuis les étapes 11 et 11b, les routes HTTP `/chat`, `/chat/confirm` et `/chat/discord-link-code` sont protégées par Keycloak (`AgentSecurityConfig`) et `ebank-ai-agent` relaye le jeton Bearer utilisateur vers `account-mcp` et `customer-mcp` (en protocole Streamable HTTP sur `/mcp`) via `McpTransportContext` et `McpSyncHttpClientRequestCustomizer` (`McpJwtRelayConfiguration`, cf. [ADR-003](../decisions/ADR-003-oauth2-jwt-propagation.md)). Les erreurs LLM (`GROQ_API_KEY` invalide, indisponibilité) ou MCP sont traduites en `ProblemDetail` RFC 9457 sans exposer de secret. Les identifiants `/chat` côté client web respectent l'isolation par utilisateur et `CONVERSATION_ID_PATTERN` (au plus 128 caractères).
 Les requêtes chat acceptent au plus 4 000 caractères et les identifiants de conversation au plus
 128 caractères (`A-Z`, `a-z`, chiffres, `.`, `_`, `:` et `-`).
 

@@ -186,4 +186,81 @@ class EbankAgentRestControllerSecurityTest {
         .andExpect(jsonPath("$.code").isNotEmpty())
         .andExpect(jsonPath("$.expiresAt").isNotEmpty());
   }
+
+  @Test
+  void mapsLlmMcpAndResponseStatusErrorsToProblemDetail() throws Exception {
+    when(eBankAiAgent.chat("auth-fail", "user-1:default"))
+        .thenThrow(
+            com.openai.errors.UnauthorizedException.builder()
+                .headers(com.openai.core.http.Headers.builder().build())
+                .build());
+    when(eBankAiAgent.chat("transient-fail", "user-1:default"))
+        .thenThrow(new org.springframework.web.client.ResourceAccessException("timeout"));
+    when(eBankAiAgent.chat("mcp-fail", "user-1:default"))
+        .thenThrow(
+            new RuntimeException(
+                "Client failed to initialize listing tools",
+                new io.modelcontextprotocol.client.transport
+                    .McpHttpClientTransportAuthorizationException(
+                    "Authorization error", null, null)));
+    when(eBankAiAgent.chat("conflict-fail", "user-1:default"))
+        .thenThrow(
+            new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT,
+                "Resolve the pending tool confirmation before sending another message."));
+
+    mockMvc
+        .perform(
+            get("/chat")
+                .with(
+                    jwt()
+                        .jwt(j -> j.subject("user-1"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                .param("query", "auth-fail"))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.title").value("LLM provider unavailable"))
+        .andExpect(
+            jsonPath("$.detail")
+                .value(
+                    "Le fournisseur LLM (Groq) a refusé l'authentification. Vérifiez GROQ_API_KEY."));
+
+    mockMvc
+        .perform(
+            get("/chat")
+                .with(
+                    jwt()
+                        .jwt(j -> j.subject("user-1"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                .param("query", "transient-fail"))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.title").value("LLM provider unavailable"));
+
+    mockMvc
+        .perform(
+            get("/chat")
+                .with(
+                    jwt()
+                        .jwt(j -> j.subject("user-1"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                .param("query", "mcp-fail"))
+        .andExpect(status().isBadGateway())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.title").value("MCP authorization error"));
+
+    mockMvc
+        .perform(
+            get("/chat")
+                .with(
+                    jwt()
+                        .jwt(j -> j.subject("user-1"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                .param("query", "conflict-fail"))
+        .andExpect(status().isConflict())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(
+            jsonPath("$.detail")
+                .value("Resolve the pending tool confirmation before sending another message."));
+  }
 }
